@@ -106,7 +106,9 @@ identical between recolors are written once.
 Models with node animations get a skeleton: each node of the model is a joint, and every
 vertex follows the node the game moves it with (weight 1 — the DS has no vertex blending).
 Each animation is a separate clip in the glTF (`anim_00`, `anim_01`... or the game's names
-where known: the hunters' `Idle`, `WalkForward`, `Morph`... from `data/anim_names.tsv`), at
+where known, from `data/anim_names.tsv`: the hunters' `Idle`, `WalkForward`, `Morph`..., their
+alt forms', and their arm cannons', where each animation has a base clip and one clip per
+weapon for that weapon's effects, e.g. `Charging` and `Charging_Judicator`), at
 30 frames a second, the game's rate. In the DAE they are laid end to end on one timeline,
 each also given as an `<animation_clip>`.
 
