@@ -129,7 +129,7 @@ def blender_safe_color_anim(smat):
     """Blender's glTF importer (4.4 and 5.0) fails the whole import on some baseColorFactor
     animations (io_scene_gltf2/blender/imp/animation_pointer.py): on a lit textured material
     (base_color_socket.links), and on an unlit material without an alpha socket, i.e. not
-    BLEND (alpha_socket unset). Those animations are left out."""
+    BLEND (alpha_socket unset). With blender_safe, those animations are left out."""
     if smat["unlit"]:
         return smat["blend"] == "BLEND"
     return not smat["tex"]
@@ -138,7 +138,7 @@ def blender_safe_color_anim(smat):
 class GltfGeometry:
     """The buffer part of the glTF, shared by every recolor's .gltf."""
 
-    def __init__(self, sc):
+    def __init__(self, sc, blender_safe=False):
         self.sc = sc
         buf = self.buf = _Buf()
         self.prim_acc = []    # per object: list of (material, attributes dict, indices acc)
@@ -201,7 +201,7 @@ class GltfGeometry:
                     chans.append(("uv", mi, path, tin, out))
                     self.uv_animated.add(mi)
             for mi, (rgb, alpha) in a["color"].items():
-                if not blender_safe_color_anim(sc.materials[mi]):
+                if blender_safe and not blender_safe_color_anim(sc.materials[mi]):
                     self.skipped_color.add(mi)
                     continue
                 tin = times(len(rgb), a["fps"])

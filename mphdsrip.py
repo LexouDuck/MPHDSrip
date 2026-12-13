@@ -273,7 +273,7 @@ def rip(files, item, out, args, anim_table, rest_table=()):
     base = export.safe(item.name)
     texset = export.TextureSet(folder, base, sc)
     multi = len(sc.recolors) > 1
-    geo = export.GltfGeometry(sc) if not args.no_gltf else None
+    geo = export.GltfGeometry(sc, args.blender_safe) if not args.no_gltf else None
     if geo:
         export.write_bin(folder, base + ".bin", geo)
     extras = dict(game="Metroid Prime Hunters (Nintendo DS)", model_file=item.model,
@@ -338,6 +338,8 @@ def main(argv=None):
     ap.add_argument("--no-dae", action="store_true")
     ap.add_argument("--no-obj", action="store_true")
     ap.add_argument("--no-anim", action="store_true", help="no animations (static models)")
+    ap.add_argument("--blender-safe", action="store_true",
+                    help="leave out the material colour animations Blender's glTF importer (4.4, 5.0) fails on")
     ap.add_argument("--list", action="store_true", help="list what would be ripped and stop")
     ap.add_argument("--debug", action="store_true", help="stop at the first error with a traceback")
     args = ap.parse_args(argv)

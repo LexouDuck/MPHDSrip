@@ -48,6 +48,7 @@ MphRead makes) works too.
 | `--room-nodes game\|all` | rooms: only the parts the game shows in that room (default), or every part, layer-specific ones included |
 | `--game-axes` | keep the game's orientation, where models face -Z (by default they are turned round to face +Z, see below) |
 | `--raw-rest` | rest every model in its file's own pose (see "Skeletons and animations") |
+| `--blender-safe` | leave out the material colour animations that Blender's glTF importer fails on (see "Skeletons and animations") |
 | `--no-anim` | no animations (and no skeletons: every model is written as a static mesh) |
 | `--no-gltf`, `--no-dae`, `--no-obj` | skip those formats |
 | `--debug` | stop at the first error with a traceback |
@@ -129,10 +130,14 @@ these are part of the same clip, through the `KHR_texture_transform` and
 colour are animated by the clip's action), as do the Babylon.js sandbox and three.js-based
 viewers. Programs that don't know the extensions just show the material at rest.
 
-Some colour animations are left out of the glTF: Blender's importer (4.4 and 5.0) fails on
-a colour animation of a lit textured material, or of an opaque unlit one, and then imports
-nothing at all. The manifest's `color_anims_skipped` column counts them per model. A model
-whose only animations are material ones gets clips without a skeleton.
+A model whose only animations are material ones gets clips without a skeleton.
+
+**Blender caveat:** Blender's glTF importer (4.4 and 5.0) has a bug that makes it fail on a
+colour animation of a lit textured material, or of an opaque unlit one, and then import
+nothing at all; 30 models have such animations. The files are valid (the Khronos validator
+accepts them, other viewers play them). To open those models in Blender, rip with
+`--blender-safe`, which leaves these animations out; the manifest's `color_anims_skipped`
+column then counts what was left out per model.
 
 COLLADA can't describe material animations, so the DAE has the node animations only. The OBJ
 is always the rest pose.
