@@ -10,10 +10,16 @@ one per model, each containing
 | `<name>.obj` / `.mtl` | Wavefront OBJ, one object per part, in the rest pose |
 | `<name>_texNN_palPP.png` | textures (texture NN shown with palette PP), shared by all three formats |
 
+with `--preview`, also
+
+| file | contents |
+|---|---|
+| `preview.glb` | single-file glTF for The Models Resource's 3D preview: the model at rest (first recolor), textures embedded, no skeleton, no animations |
+
 and a `manifest.tsv` listing every model (folder, triangle / material / texture / animation
 counts, recolors, which file it came from, warnings).
 
-None of the formats contain their textures: they reference the PNG files beside them, since
+None of the formats contain their textures (`preview.glb` aside): they reference the PNG files beside them, since
 The Models Resource wants textures as separate files. Keep the PNGs next to the models when
 moving them.
 
@@ -45,6 +51,7 @@ MphRead makes) works too.
 |---|---|
 | `--only LIST` | only these model / room names or output folder names (comma-separated, `*` and `?` allowed) |
 | `--kinds LIST` | what to rip: `model`, `room`, `interface` (menu and HUD models), `unlisted` (model files the game data doesn't name, see below). Default `model,room,unlisted` |
+| `--preview` | also write a `preview.glb` in each folder (see above) |
 | `--room-nodes game\|all` | rooms: only the parts the game shows in that room (default), or every part, layer-specific ones included |
 | `--game-axes` | keep the game's orientation, where models face -Z (by default they are turned round to face +Z, see below) |
 | `--raw-rest` | rest every model in its file's own pose (see "Skeletons and animations") |

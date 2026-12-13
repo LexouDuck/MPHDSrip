@@ -8,6 +8,7 @@ one set of files per recolor; the recolors' .gltf files share one .bin.
 import hashlib
 import json
 import os
+import struct
 from xml.sax.saxutils import escape
 
 import numpy as np
@@ -213,6 +214,51 @@ class GltfGeometry:
             buf.data.append(0)
 
 
+def _gltf_materials(sc, r, texset, image_for, uv_animated=(), color_animated=()):
+    """glTF images, textures, samplers and materials of recolor r. image_for(png file name)
+    makes the image entry (a uri, or embedded data)."""
+    images, textures, samplers, sampler_index, materials, mat_index = [], [], [], {}, [], {}
+    image_index = {}
+    for mi in sc.materials_used:
+        smat = sc.materials[mi]
+        mat = smat["mat"]
+        color = list(smat["color"]) + [smat["alpha"]]
+        pbr = dict(baseColorFactor=[float(c) for c in color], metallicFactor=0.0, roughnessFactor=1.0)
+        fn = texset.get(r, mi) if smat["tex"] else None
+        if fn:
+            if fn not in image_index:
+                images.append(image_for(fn))
+                image_index[fn] = len(images) - 1
+            sk = (WRAP_GL.get(mat.repeat_s, 10497), WRAP_GL.get(mat.repeat_t, 10497))
+            if sk not in sampler_index:
+                samplers.append(dict(magFilter=9728, minFilter=9728, wrapS=sk[0], wrapT=sk[1]))
+                sampler_index[sk] = len(samplers) - 1
+            textures.append(dict(sampler=sampler_index[sk], source=image_index[fn]))
+            pbr["baseColorTexture"] = dict(index=len(textures) - 1)
+            if mi in uv_animated:
+                pbr["baseColorTexture"]["extensions"] = {TEXTRANS: dict(offset=[0.0, 0.0], rotation=0.0,
+                                                                        scale=[1.0, 1.0])}
+        if pbr["baseColorFactor"] == [1.0, 1.0, 1.0, 1.0] and mi not in color_animated:
+            del pbr["baseColorFactor"]
+        m = dict(name=smat["name"], pbrMetallicRoughness=pbr)
+        if smat["blend"] != "OPAQUE":
+            m["alphaMode"] = smat["blend"]
+            if smat["blend"] == "MASK":
+                m["alphaCutoff"] = 0.5
+        if smat["double_sided"]:
+            m["doubleSided"] = True
+        if smat["unlit"]:
+            m["extensions"] = {UNLIT: {}}
+        ex = {}
+        if smat["env_map"]:
+            ex["environment_mapped"] = True
+        if ex:
+            m["extras"] = ex
+        materials.append(m)
+        mat_index[mi] = len(materials) - 1
+    return images, textures, samplers, materials, mat_index
+
+
 def write_gltf(folder, base, bin_name, geo, sc, r, texset, extras=None):
     buf = geo.buf
     nodes = [dict(name=sc.name, children=[])]
@@ -236,45 +282,8 @@ def write_gltf(folder, base, bin_name, geo, sc, r, texset, extras=None):
                 del n["rotation"]
             if n["scale"] == [1.0, 1.0, 1.0]:
                 del n["scale"]
-    images, textures, samplers, sampler_index, materials, mat_index = [], [], [], {}, [], {}
-    image_index = {}
-    for mi in sc.materials_used:
-        smat = sc.materials[mi]
-        mat = smat["mat"]
-        color = list(smat["color"]) + [smat["alpha"]]
-        pbr = dict(baseColorFactor=[float(c) for c in color], metallicFactor=0.0, roughnessFactor=1.0)
-        fn = texset.get(r, mi) if smat["tex"] else None
-        if fn:
-            if fn not in image_index:
-                images.append(dict(name=fn[:-4], uri=fn))
-                image_index[fn] = len(images) - 1
-            sk = (WRAP_GL.get(mat.repeat_s, 10497), WRAP_GL.get(mat.repeat_t, 10497))
-            if sk not in sampler_index:
-                samplers.append(dict(magFilter=9728, minFilter=9728, wrapS=sk[0], wrapT=sk[1]))
-                sampler_index[sk] = len(samplers) - 1
-            textures.append(dict(sampler=sampler_index[sk], source=image_index[fn]))
-            pbr["baseColorTexture"] = dict(index=len(textures) - 1)
-            if mi in geo.uv_animated:
-                pbr["baseColorTexture"]["extensions"] = {TEXTRANS: dict(offset=[0.0, 0.0], rotation=0.0,
-                                                                        scale=[1.0, 1.0])}
-        if pbr["baseColorFactor"] == [1.0, 1.0, 1.0, 1.0] and mi not in geo.color_animated:
-            del pbr["baseColorFactor"]
-        m = dict(name=smat["name"], pbrMetallicRoughness=pbr)
-        if smat["blend"] != "OPAQUE":
-            m["alphaMode"] = smat["blend"]
-            if smat["blend"] == "MASK":
-                m["alphaCutoff"] = 0.5
-        if smat["double_sided"]:
-            m["doubleSided"] = True
-        if smat["unlit"]:
-            m["extensions"] = {UNLIT: {}}
-        ex = {}
-        if smat["env_map"]:
-            ex["environment_mapped"] = True
-        if ex:
-            m["extras"] = ex
-        materials.append(m)
-        mat_index[mi] = len(materials) - 1
+    images, textures, samplers, materials, mat_index = _gltf_materials(
+        sc, r, texset, lambda fn: dict(name=fn[:-4], uri=fn), geo.uv_animated, geo.color_animated)
     meshes = []
     scene_nodes = [0]
     for oi, obj in enumerate(sc.objects):
@@ -329,6 +338,54 @@ def write_gltf(folder, base, bin_name, geo, sc, r, texset, extras=None):
         gltf["asset"]["extras"] = extras
     with open(os.path.join(folder, base + ".gltf"), "w", encoding="utf-8", newline="\n") as f:
         json.dump(gltf, f, indent=1)
+
+
+def write_preview_glb(path, sc, texset, r=0):
+    """A single-file .glb of the model at rest, for The Models Resource's 3D preview: no
+    skeleton, no animations, textures embedded (recolor r's)."""
+    buf = _Buf()
+    images_data = {}
+
+    def image_for(fn):
+        if fn not in images_data:
+            with open(os.path.join(texset.folder, fn), "rb") as f:
+                images_data[fn] = buf.view(f.read())
+        return dict(name=fn[:-4], bufferView=images_data[fn], mimeType="image/png")
+
+    images, textures, samplers, materials, mat_index = _gltf_materials(sc, r, texset, image_for)
+    nodes = [dict(name=sc.name, children=[])]
+    meshes = []
+    for obj in sc.objects:
+        prims = []
+        for pr in obj["prims"]:
+            smat = sc.materials[pr.material]
+            attrs = dict(POSITION=buf.accessor(pr.pos, 5126, "VEC3", 34962, True),
+                         NORMAL=buf.accessor(pr.nrm, 5126, "VEC3", 34962))
+            if smat["tex"]:
+                attrs["TEXCOORD_0"] = buf.accessor(pr.uv, 5126, "VEC2", 34962)
+            if smat["vertex_colors"]:
+                attrs["COLOR_0"] = buf.accessor(pr.col, 5126, "VEC3", 34962)
+            prims.append(dict(attributes=attrs, indices=buf.accessor(pr.tris.reshape(-1), 5125, "SCALAR", 34963),
+                              material=mat_index[pr.material]))
+        meshes.append(dict(name=obj["name"], primitives=prims))
+        nodes.append(dict(name=obj["name"], mesh=len(meshes) - 1))
+        nodes[0]["children"].append(len(nodes) - 1)
+    while len(buf.data) % 4:
+        buf.data.append(0)
+    gltf = dict(asset=dict(version="2.0", generator=GENERATOR), scene=0, scenes=[dict(name=sc.name, nodes=[0])],
+                nodes=nodes, meshes=meshes, materials=materials, buffers=[dict(byteLength=len(buf.data))],
+                bufferViews=buf.views, accessors=buf.accessors)
+    if images:
+        gltf.update(images=images, textures=textures, samplers=samplers)
+    if any(UNLIT in m.get("extensions", {}) for m in materials):
+        gltf["extensionsUsed"] = [UNLIT]
+    js = json.dumps(gltf, separators=(",", ":")).encode("utf-8")
+    js += b" " * (-len(js) % 4)
+    total = 12 + 8 + len(js) + 8 + len(buf.data)
+    with open(path, "wb") as f:
+        f.write(struct.pack("<4sII", b"glTF", 2, total))
+        f.write(struct.pack("<I4s", len(js), b"JSON") + js)
+        f.write(struct.pack("<I4s", len(buf.data), b"BIN\0") + bytes(buf.data))
 
 
 def write_bin(folder, bin_name, geo):
