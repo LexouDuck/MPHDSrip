@@ -396,6 +396,8 @@ def parse_models(mph_src):
         call = Parser(tokenize(text)).expr()
         m = eval_model(call)
         m["category"] = "interface"
+        if m["model"].lower().startswith("hud/") and "nav" in m["name"].lower():
+            m["category"] = "map"           # the 3D area maps (Thermal Positioner) and their markers
         models.append(m)
     return models
 

@@ -12,6 +12,7 @@ See README.md.
 import argparse
 import fnmatch
 import os
+import re
 import sys
 import time
 import traceback
@@ -167,6 +168,35 @@ def room_folder_name(names):
     return "+".join(export.safe(n.replace(" ", "_")) for n in names)
 
 
+AREA_NAMES = {"unit1": "Alinos", "unit2": "Celestial_Archives", "unit3": "Vesper_Defense_Outpost",
+              "unit4": "Arcterra"}
+
+
+def map_folder_name(name):
+    """'unit1_2nav' -> 'Alinos_2': the area maps are one per area (Alinos 1, Alinos 2...)."""
+    m = re.match(r"(unit\d)_(\d)nav$", name, re.I)
+    if m and m.group(1).lower() in AREA_NAMES:
+        return f"{AREA_NAMES[m.group(1).lower()]}_{m.group(2)}"
+    return name
+
+
+def map_object_grouping(model):
+    """Area maps: one node per room under the root, the room's shapes below it. Each room
+    becomes one object, named after the room: 'Unit1_Land (Alinos Gateway)'."""
+    nodes = model.nodes
+
+    def room_of(node):
+        i, depth = node.index, 0
+        while 0 <= nodes[i].parent < len(nodes) and nodes[nodes[i].parent].parent >= 0 and depth < len(nodes):
+            i = nodes[i].parent
+            depth += 1
+        return i
+
+    ingame = {r["name"].lower(): r["ingame_name"] for r in _tsv(os.path.join(DATA, "rooms.tsv")) if r["ingame_name"]}
+    names = {n.name: f"{n.name} ({ingame[n.name.lower()]})" for n in nodes if n.name.lower() in ingame}
+    return room_of, names
+
+
 class Item:
     def __init__(self, kind, name, folder, model, anim, share, recolors, room=None, title=None):
         self.kind, self.name, self.folder = kind, name, folder
@@ -179,14 +209,15 @@ def catalog(files, kinds):
     items = []
     referenced = set()
     for r in _tsv(os.path.join(DATA, "models.tsv")):
-        kind = "interface" if r["category"] == "interface" else "model"
+        kind = r["category"] if r["category"] in ("interface", "map") else "model"
         recs = _recolors(r["recolors"])
         for rc in recs:
             referenced.add(rc["model"].lower())
             referenced.add(rc["texture"].lower())
         referenced.add(r["model"].lower())
         if kind in kinds:
-            items.append(Item(kind, r["name"], r["name"], r["model"], r["anim"], r["anim_share"], recs))
+            folder = map_folder_name(r["name"]) if kind == "map" else r["name"]
+            items.append(Item(kind, r["name"], folder, r["model"], r["anim"], r["anim_share"], recs))
     rooms = {}
     for r in _tsv(os.path.join(DATA, "rooms.tsv")):
         referenced.add(r["model"].lower())
@@ -247,7 +278,7 @@ def catalog(files, kinds):
 
 # --------------------------------------------------------------------------- ripping
 
-KIND_FOLDERS = {"model": "Models", "room": "Rooms", "interface": "Interface", "unlisted": "Unlisted"}
+KIND_FOLDERS = {"model": "Models", "room": "Rooms", "map": "Maps", "interface": "Interface", "unlisted": "Unlisted"}
 
 
 def rip(files, item, out, args, anim_table, rest_table=()):
@@ -263,7 +294,10 @@ def rip(files, item, out, args, anim_table, rest_table=()):
     if is_room and args.room_nodes == "game":
         vis = room_visible_nodes(model, room_layer_mask(item.room[0]), item.room[0]["name"])
         node_filter = lambda n: vis[n.index]   # noqa: E731
-    sc = build_scene(model, is_room=is_room, node_filter=node_filter,
+    object_of = object_names = None
+    if item.kind == "map" and len(model.nodes) > 1:
+        object_of, object_names = map_object_grouping(model)
+    sc = build_scene(model, is_room=is_room, node_filter=node_filter, object_of=object_of, object_names=object_names,
                      anim_names=anim_names_for(anim_table, item.name), face_front=not args.game_axes,
                      rest_anim=None if args.raw_rest else rest_pose_for(rest_table, item.name))
     if not sc.objects:
@@ -328,8 +362,8 @@ def main(argv=None):
     ap.add_argument("input", help=".nds ROM, folder of extracted ROM files, or .zip of them")
     ap.add_argument("-o", "--out", default="mph_models", help="output folder (default mph_models)")
     ap.add_argument("--only", help="comma-separated model/room names or folder names (wildcards allowed)")
-    ap.add_argument("--kinds", default="model,room,unlisted",
-                    help="what to rip: model, room, interface, unlisted (default model,room,unlisted)")
+    ap.add_argument("--kinds", default="model,room,map,unlisted",
+                    help="what to rip: model, room, map, interface, unlisted (default model,room,map,unlisted)")
     ap.add_argument("--room-nodes", choices=["game", "all"], default="game",
                     help="rooms: only the parts the game shows in that room (default), or every part")
     ap.add_argument("--game-axes", action="store_true",

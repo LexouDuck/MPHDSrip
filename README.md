@@ -50,7 +50,7 @@ MphRead makes) works too.
 | option | effect |
 |---|---|
 | `--only LIST` | only these model / room names or output folder names (comma-separated, `*` and `?` allowed) |
-| `--kinds LIST` | what to rip: `model`, `room`, `interface` (menu and HUD models), `unlisted` (model files the game data doesn't name, see below). Default `model,room,unlisted` |
+| `--kinds LIST` | what to rip: `model`, `room`, `interface` (menu and HUD models), `map` (the area maps), `unlisted` (model files the game data doesn't name, see below). Default `model,room,map,unlisted` |
 | `--preview` | also write a `preview.glb` in each folder (see above) |
 | `--room-nodes game\|all` | rooms: only the parts the game shows in that room (default), or every part, layer-specific ones included |
 | `--game-axes` | keep the game's orientation, where models face -Z (by default they are turned round to face +Z, see below) |
@@ -71,6 +71,7 @@ mph_models/
   Rooms/Celestial_Archives/...  Rooms/Vesper_Defense_Outpost/...  Rooms/Arcterra/...  Rooms/Oubliette/...
   Rooms/Multiplayer/Combat_Hall/  MP3_PROVING_GROUND.*
   Rooms/Shared/Biodefense_Chamber_02-05-04/  UNIT1_B1.*
+  Maps/Alinos_1/  unit1_1nav.*    Maps/Celestial_Archives_2/ ...   Maps/Door_NAV/  Maps/PlayerPos_NAV/
   Unlisted/<model file name>/ ...
 ```
 
@@ -88,6 +89,16 @@ One game unit (4096 in the fixed-point data) is written as one metre, which make
 model to face +Z, so everything (rooms included) is turned half a turn about Y, which puts
 the hunters facing the front view in Blender and other viewers. `--game-axes` keeps the
 game's coordinates instead.
+
+### Area maps
+
+`Maps` has the 3D area maps of the Thermal Positioner (the map screen), from the `hud`
+folder: one per area (Alinos 1 and 2, Celestial Archives 1 and 2, Vesper Defense Outpost 1
+and 2, Arcterra 1; there is no map file for Arcterra 2 or the Oubliette), plus the door and
+player-position markers drawn on them. Each room of a map is one object, named after the
+map's node and the room's in-game name (`Unit1_Land (Alinos Gateway)`); `Con01`... are the
+corridors between them. The maps are plain white in the files: the game colours rooms
+(visited or not, current room) as it draws them.
 
 ### What's in the game, and where the list comes from
 

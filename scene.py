@@ -130,7 +130,7 @@ def node_anim_groups(model):
 
 
 def build_scene(model, is_room=False, node_filter=None, anim_names=None, keep_disabled=True, face_front=True,
-                rest_anim=None):
+                rest_anim=None, object_of=None, object_names=None):
     sc = Scene()
     sc.name = model.name
     sc.is_room = is_room
@@ -234,6 +234,8 @@ def build_scene(model, is_room=False, node_filter=None, anim_names=None, keep_di
         if not tris:
             continue
         key = (node.index if node is not None else -1, mat_id)
+        if object_of is not None and node is not None:
+            key = (object_of(node), mat_id)       # several nodes' meshes make one object
         if key not in raw:
             raw[key] = []
             order.append(key)
@@ -316,7 +318,10 @@ def build_scene(model, is_room=False, node_filter=None, anim_names=None, keep_di
         del pr.keys
         if ni not in objects:
             node = nodes[ni] if ni >= 0 else None
-            objects[ni] = dict(name=node.name if node is not None else model.name, node=ni, prims=[],
+            oname = node.name if node is not None else model.name
+            if object_names and oname in object_names:
+                oname = object_names[oname]
+            objects[ni] = dict(name=oname, node=ni, prims=[],
                                enabled=node.enabled if node is not None else True)
         objects[ni]["prims"].append(pr)
     sc.objects = [objects[k] for k in sorted(objects)]
