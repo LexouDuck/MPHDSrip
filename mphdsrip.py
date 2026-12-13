@@ -292,10 +292,11 @@ def rip(files, item, out, args, anim_table):
                         tex_frames += 1
                     done[(t, p)] = True
     ntris = sum(len(p.tris) for o in sc.objects for p in o["prims"])
+    skipped = len(geo.skipped_color) if geo else 0
     return dict(kind=item.kind, name=item.name, title=item.title, folder=os.path.relpath(folder, out),
                 mode="skinned" if sc.skinned else "static", objects=len(sc.objects), triangles=ntris,
                 materials=len(sc.materials_used), textures=len(texset.written), recolors=",".join(sc.recolors),
-                animations=len(sc.animations), texture_anim_frames=tex_frames,
+                animations=len(sc.animations), texture_anim_frames=tex_frames, color_anims_skipped=skipped,
                 billboards=sum(1 for j in sc.joints if j["billboard"]) if sc.joints else 0,
                 env_mapped=sum(1 for mi in sc.materials_used if sc.materials[mi]["env_map"]),
                 model_file=item.model, warnings=" | ".join(sc.warnings))
@@ -363,7 +364,7 @@ def main(argv=None):
         print(f"[{i + 1}/{len(items)}] {res['folder']}: {res['triangles']} tris, {res['textures']} textures, "
               f"{res['animations']} anims")
     cols = ["kind", "name", "title", "folder", "mode", "objects", "triangles", "materials", "textures", "recolors",
-            "animations", "texture_anim_frames", "billboards", "env_mapped", "model_file", "warnings"]
+            "animations", "texture_anim_frames", "color_anims_skipped", "billboards", "env_mapped", "model_file", "warnings"]
     with open(os.path.join(args.out, "manifest.tsv"), "w", encoding="utf-8", newline="\n") as f:
         f.write("\t".join(cols) + "\n")
         for r in rows:

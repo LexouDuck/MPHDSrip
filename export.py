@@ -18,6 +18,8 @@ from scene import trs_matrix
 
 GENERATOR = "mphdsrip"
 UNLIT = "KHR_materials_unlit"
+TEXTRANS = "KHR_texture_transform"
+POINTER = "KHR_animation_pointer"
 WRAP_GL = {M.REPEAT_CLAMP: 33071, M.REPEAT_REPEAT: 10497, M.REPEAT_MIRROR: 33648}
 WRAP_DAE = {M.REPEAT_CLAMP: "CLAMP", M.REPEAT_REPEAT: "WRAP", M.REPEAT_MIRROR: "MIRROR"}
 
@@ -123,6 +125,16 @@ def _hold(arr):
     return np.concatenate([arr, arr[-1:]], 0)
 
 
+def blender_safe_color_anim(smat):
+    """Blender's glTF importer (4.4 and 5.0) fails the whole import on some baseColorFactor
+    animations (io_scene_gltf2/blender/imp/animation_pointer.py): on a lit textured material
+    (base_color_socket.links), and on an unlit material without an alpha socket, i.e. not
+    BLEND (alpha_socket unset). Those animations are left out."""
+    if smat["unlit"]:
+        return smat["blend"] == "BLEND"
+    return not smat["tex"]
+
+
 class GltfGeometry:
     """The buffer part of the glTF, shared by every recolor's .gltf."""
 
@@ -156,11 +168,19 @@ class GltfGeometry:
             ibm = np.array([np.linalg.inv(m).T for m in sc.joint_world], np.float32)
             self.ibm = buf.accessor(ibm.reshape(-1, 16), 5126, "MAT4")
         self.anims = []
+        self.uv_animated, self.color_animated, self.skipped_color = set(), set(), set()
+        tcache = {}
+
+        def times(F, fps):
+            if (F, fps) not in tcache:
+                tcache[(F, fps)] = buf.accessor(np.arange(F + 1, dtype=np.float32) / fps, 5126, "SCALAR", None, True)
+            return tcache[(F, fps)]
+
         for a in sc.animations:
-            tin = buf.accessor(_anim_keys(a), 5126, "SCALAR", None, True)
-            chans = []
+            chans = []      # (kind, node / material index, path, input, output)
             for j, (T, Q, S) in a["channels"].items():
                 jt = sc.joints[j]
+                tin = times(len(T), a["fps"])
                 for path, arr, rest in (("translation", T, jt["t"]), ("rotation", Q[:, [1, 2, 3, 0]], None),
                                         ("scale", S, jt["s"])):
                     if path == "rotation":
@@ -170,8 +190,25 @@ class GltfGeometry:
                     elif np.allclose(arr, rest, atol=1e-6):
                         continue
                     out = buf.accessor(_hold(arr).astype(np.float32), 5126, "VEC4" if path == "rotation" else "VEC3")
-                    chans.append((j, path, out))
-            self.anims.append((a, tin, chans))
+                    chans.append(("node", j, path, tin, out))
+            for mi, (off, rot, scl) in a["uv"].items():
+                tin = times(len(off), a["fps"])
+                for path, arr, rest, typ in (("offset", off, (0, 0), "VEC2"), ("rotation", rot, 0.0, "SCALAR"),
+                                             ("scale", scl, (1, 1), "VEC2")):
+                    if np.allclose(arr, rest, atol=1e-6):
+                        continue
+                    out = buf.accessor(_hold(arr).astype(np.float32), 5126, typ)
+                    chans.append(("uv", mi, path, tin, out))
+                    self.uv_animated.add(mi)
+            for mi, (rgb, alpha) in a["color"].items():
+                if not blender_safe_color_anim(sc.materials[mi]):
+                    self.skipped_color.add(mi)
+                    continue
+                tin = times(len(rgb), a["fps"])
+                out = buf.accessor(_hold(np.concatenate([rgb, alpha[:, None]], 1)).astype(np.float32), 5126, "VEC4")
+                chans.append(("color", mi, "baseColorFactor", tin, out))
+                self.color_animated.add(mi)
+            self.anims.append((a, chans))
         while len(buf.data) % 4:
             buf.data.append(0)
 
@@ -217,7 +254,10 @@ def write_gltf(folder, base, bin_name, geo, sc, r, texset, extras=None):
                 sampler_index[sk] = len(samplers) - 1
             textures.append(dict(sampler=sampler_index[sk], source=image_index[fn]))
             pbr["baseColorTexture"] = dict(index=len(textures) - 1)
-        if pbr["baseColorFactor"] == [1.0, 1.0, 1.0, 1.0]:
+            if mi in geo.uv_animated:
+                pbr["baseColorTexture"]["extensions"] = {TEXTRANS: dict(offset=[0.0, 0.0], rotation=0.0,
+                                                                        scale=[1.0, 1.0])}
+        if pbr["baseColorFactor"] == [1.0, 1.0, 1.0, 1.0] and mi not in geo.color_animated:
             del pbr["baseColorFactor"]
         m = dict(name=smat["name"], pbrMetallicRoughness=pbr)
         if smat["blend"] != "OPAQUE":
@@ -258,20 +298,33 @@ def write_gltf(folder, base, bin_name, geo, sc, r, texset, extras=None):
         gltf.update(images=images, textures=textures, samplers=samplers)
     if sc.skinned:
         gltf["skins"] = [dict(name=f"{sc.name}_skeleton", joints=joint_nodes, inverseBindMatrices=geo.ibm)]
-        anims = []
-        for a, tin, chans in geo.anims:
-            samp, ch = [], []
-            for j, path, out in chans:
-                samp.append(dict(input=tin, output=out, interpolation="LINEAR"))
-                ch.append(dict(sampler=len(samp) - 1, target=dict(node=joint_nodes[j], path=path)))
-            if not ch:
-                continue
+    anims = []
+    for a, chans in geo.anims:
+        samp, ch = [], []
+        for kind, idx, path, tin, out in chans:
+            samp.append(dict(input=tin, output=out, interpolation="LINEAR"))
+            if kind == "node":
+                target = dict(node=joint_nodes[idx], path=path)
+            else:
+                pbr_ptr = f"/materials/{mat_index[idx]}/pbrMetallicRoughness"
+                ptr = (f"{pbr_ptr}/baseColorTexture/extensions/{TEXTRANS}/{path}" if kind == "uv"
+                       else f"{pbr_ptr}/baseColorFactor")
+                target = dict(path="pointer", extensions={POINTER: dict(pointer=ptr)})
+            ch.append(dict(sampler=len(samp) - 1, target=target))
+        if ch:
             anims.append(dict(name=a["name"], samplers=samp, channels=ch,
                               extras=dict(frames=a["frames"], fps=a["fps"], game_index=a["index"])))
-        if anims:
-            gltf["animations"] = anims
+    if anims:
+        gltf["animations"] = anims
+    used = []
     if any(UNLIT in m.get("extensions", {}) for m in materials):
-        gltf["extensionsUsed"] = [UNLIT]
+        used.append(UNLIT)
+    if geo.uv_animated:
+        used.append(TEXTRANS)
+    if any(c["target"]["path"] == "pointer" for an in anims for c in an["channels"]):
+        used.append(POINTER)
+    if used:
+        gltf["extensionsUsed"] = used
     if extras:
         gltf["asset"]["extras"] = extras
     with open(os.path.join(folder, base + ".gltf"), "w", encoding="utf-8", newline="\n") as f:
@@ -466,19 +519,19 @@ def write_dae(folder, base, sc, r, texset):
         X.append("</library_controllers>")
 
         # animations: all clips one after another on one timeline (+ <animation_clip> ranges)
-        if sc.animations:
+        if any(a["channels"] for a in sc.animations):
             times, clips, per_joint = [], [], {j: [] for j in range(nb)}
             start = 0.0
-            for a in sc.animations:
-                kt = _anim_keys(a)
+            for a in [a for a in sc.animations if a["channels"]]:
+                kt = _anim_keys(dict(a, frames=max(len(c[0]) for c in a["channels"].values())))
                 clips.append((a["name"], start, start + float(kt[-1])))
                 for k in range(len(kt)):
                     times.append(start + float(kt[k]))
-                    f = min(k, a["frames"] - 1)
                     for j in range(nb):
                         jt = sc.joints[j]
                         if j in a["channels"]:
                             T, Q, S = a["channels"][j]
+                            f = min(k, len(T) - 1)
                             per_joint[j].append(trs_matrix(T[f], Q[f], S[f]))
                         else:
                             per_joint[j].append(trs_matrix(jt["t"], jt["q"], jt["s"]))

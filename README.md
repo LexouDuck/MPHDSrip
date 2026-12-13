@@ -5,11 +5,10 @@ one per model, each containing
 
 | file | contents |
 |---|---|
-| `<name>.gltf` + `<name>.bin` | glTF 2.0: one object per model part (node), materials, vertex colours; animated models also get their skeleton (the model's nodes) and every node animation as a named clip |
+| `<name>.gltf` + `<name>.bin` | glTF 2.0: one object per model part (node), materials, vertex colours; animated models also get their skeleton (the model's nodes); every animation is a named clip, scrolling textures and colour/transparency changes included |
 | `<name>.dae` | COLLADA 1.4.1, same content (animations one after another on one timeline, with `<animation_clip>` ranges) |
 | `<name>.obj` / `.mtl` | Wavefront OBJ, one object per part, in the rest pose |
 | `<name>_texNN_palPP.png` | textures (texture NN shown with palette PP), shared by all three formats |
-| `<name>_texanimAA_<material>_NN.png` | texture (flipbook) animation frames |
 
 and a `manifest.tsv` listing every model (folder, triangle / material / texture / animation
 counts, recolors, which file it came from, warnings).
@@ -114,7 +113,20 @@ each also given as an `<animation_clip>`.
 Models without node animations are written as static meshes in their rest pose, one object
 per part, without a skeleton. Rooms are static except for their animated parts.
 
-The OBJ is always the rest pose.
+An animation in MPH also drives the materials: texture scrolling, rotation and scaling (lava,
+water, screens, beams: 130-odd models and rooms) and colour/transparency pulses. In the glTF
+these are part of the same clip, through the `KHR_texture_transform` and
+`KHR_animation_pointer` extensions: Blender 4.4+ imports them (the material's mapping and
+colour are animated by the clip's action), as do the Babylon.js sandbox and three.js-based
+viewers. Programs that don't know the extensions just show the material at rest.
+
+Some colour animations are left out of the glTF: Blender's importer (4.4 and 5.0) fails on
+a colour animation of a lit textured material, or of an opaque unlit one, and then imports
+nothing at all. The manifest's `color_anims_skipped` column counts them per model. A model
+whose only animations are material ones gets clips without a skeleton.
+
+COLLADA can't describe material animations, so the DAE has the node animations only. The OBJ
+is always the rest pose.
 
 ### Materials
 
@@ -136,8 +148,9 @@ are scaled to match.
   marked in the manifest (`env_mapped`) and in the glTF material's `extras`.
 - **Billboards** (parts that always face the camera) are exported facing their rest direction;
   counted in the manifest.
-- **Texture animations** (flipbooks), **UV scrolling** and **material colour animations**
-  aren't in the model files: the flipbook frames are written as PNGs.
+- **UV and material animations** are in the glTF only (see above). The format also has
+  texture flipbook animations (`<name>_texanimAA_<material>_NN.png` frames would be written),
+  but no model in the game uses them.
 
 ## Credits
 

@@ -340,11 +340,22 @@ def build_scene(model, is_room=False, node_filter=None, anim_names=None, keep_di
     sc.materials_used = [i for i, m in enumerate(sc.materials) if m.get("used")]
 
     # ---- animations
+    # An animation index plays a node group, a material (colour) group and a texcoord (UV)
+    # group of that index together; each becomes one clip.
     sc.animations = []
-    if sc.skinned:
-        for gi, g in groups:
+    n_index = max([len(v) for v in model.anims.values()] + [0])
+    node_groups = dict(groups)
+    used = set(sc.materials_used)
+    by_name = {}
+    for mi, smat in enumerate(sc.materials):
+        if mi in used:
+            by_name.setdefault(smat["mat"].name, []).append(mi)
+    for gi in range(n_index):
+        ch, uv, color = {}, {}, {}
+        frames = 0
+        g = node_groups.get(gi) if sc.skinned else None
+        if g is not None:
             F = g.frame_count
-            ch = {}
             for j, n in enumerate(nodes):
                 e = g.entries.get(n.name)
                 if e is None:
@@ -361,13 +372,87 @@ def build_scene(model, is_room=False, node_filter=None, anim_names=None, keep_di
                     if np.dot(Q[f], Q[f - 1]) < 0:
                         Q[f] = -Q[f]
                 ch[j] = (T, Q, S)
-            if not ch:
-                continue
-            name = (anim_names or {}).get(gi) or f"anim_{gi:02d}"
-            sc.animations.append(dict(index=gi, name=name, frames=F, fps=FPS, channels=ch))
+            if ch:
+                frames = max(frames, F)
+        tg = model.anims["texcoord"][gi] if gi < len(model.anims["texcoord"]) else None
+        if tg is not None and tg.entries and tg.frame_count > 0:
+            for mname, e in tg.entries.items():
+                for mi in by_name.get(mname, []):
+                    smat = sc.materials[mi]
+                    if not smat["tex"] or smat["env_map"]:
+                        continue
+                    uv[mi] = uv_anim_curves(tg, e, smat)
+                    frames = max(frames, tg.frame_count)
+        mg = model.anims["material"][gi] if gi < len(model.anims["material"]) else None
+        if mg is not None and mg.entries and mg.frame_count > 0:
+            for mname, e in mg.entries.items():
+                for mi in by_name.get(mname, []):
+                    smat = sc.materials[mi]
+                    mat = smat["mat"]
+                    F = mg.frame_count
+                    rgb = np.zeros((F, 3))
+                    alpha = np.zeros(F)
+                    for f in range(F):
+                        c, al = M.material_anim_values(mg, e, f)
+                        rgb[f], alpha[f] = c, al
+                    rgb = np.clip(rgb, 0, 1)
+                    alpha = np.clip(alpha, 0, 1)
+                    if mat.anim_flags & 1 or smat["vertex_colors"]:    # DisableColor / colours per vertex
+                        rgb[:] = smat["color"]
+                    if mat.anim_flags & 2:                              # DisableAlpha
+                        alpha[:] = smat["alpha"]
+                    if np.allclose(rgb, smat["color"], atol=1e-4) and np.allclose(alpha, smat["alpha"], atol=1e-4):
+                        continue
+                    if alpha.min() < 1.0:
+                        smat["blend"] = "BLEND"        # the game draws it translucent while alpha < 1
+                    color[mi] = (rgb, alpha)
+                    frames = max(frames, F)
+        if not (ch or uv or color):
+            continue
+        name = (anim_names or {}).get(gi) or f"anim_{gi:02d}"
+        sc.animations.append(dict(index=gi, name=name, frames=frames, fps=FPS, channels=ch, uv=uv, color=color))
     if face_front:
         turn_around(sc)
     return sc
+
+
+def _uv_mat3(lin, off):
+    m = np.eye(3)
+    m[:2, :2] = lin
+    m[:2, 2] = off
+    return m
+
+
+def uv_anim_curves(group, entry, smat):
+    """Per-frame KHR_texture_transform (offset, rotation, scale) for a texcoord animation.
+
+    The game transforms the UVs with scale, then rotation about the texture centre, then
+    translation (MphRead Model.AnimateTexcoords), and this replaces the material's own UV
+    matrix, which the exported UVs already have applied: so the transform written is the
+    animation's after undoing the material matrix."""
+    mat = smat["mat"]
+    base = np.eye(3)
+    if mat.texgen == M.TEXGEN_TEXCOORD:
+        ua, ut = mat.uv_matrix()            # row-vector form: uv @ ua + ut
+        base = _uv_mat3(ua.T, ut)
+    base_inv = np.linalg.inv(base) if abs(np.linalg.det(base)) > 1e-12 else np.eye(3)
+    F = group.frame_count
+    off = np.zeros((F, 2))
+    rot = np.zeros(F)
+    scl = np.zeros((F, 2))
+    c = np.array([0.5, 0.5])
+    for f in range(F):
+        ss, r, tt = M.texcoord_anim_values(group, entry, f)
+        R = np.array([[math.cos(r), -math.sin(r)], [math.sin(r), math.cos(r)]])
+        A = _uv_mat3(R @ np.diag(ss), c - R @ c + np.array(tt))
+        C = A @ base_inv
+        L = C[:2, :2]
+        ang = math.atan2(L[1, 0], L[0, 0])
+        Rc = np.array([[math.cos(ang), -math.sin(ang)], [math.sin(ang), math.cos(ang)]])
+        sd = np.diag(Rc.T @ L)
+        off[f], rot[f], scl[f] = C[:2, 2], ang, sd
+    rot = np.unwrap(rot)
+    return off, rot, scl
 
 
 def turn_around(sc):
