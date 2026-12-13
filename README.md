@@ -1,0 +1,131 @@
+# mphdsrip — batch 3D model ripper for Metroid Prime Hunters (DS)
+
+Rips the 3D models of *Metroid Prime Hunters* (Nintendo DS) into ready-to-upload folders,
+one per model, each containing
+
+| file | contents |
+|---|---|
+| `<name>.gltf` + `<name>.bin` | glTF 2.0: one object per model part (node), materials, vertex colours; animated models also get their skeleton (the model's nodes) and every node animation as a named clip |
+| `<name>.dae` | COLLADA 1.4.1, same content (animations one after another on one timeline, with `<animation_clip>` ranges) |
+| `<name>.obj` / `.mtl` | Wavefront OBJ, one object per part, in the rest pose |
+| `<name>_texNN_palPP.png` | textures (texture NN shown with palette PP), shared by all three formats |
+| `<name>_texanimAA_<material>_NN.png` | texture (flipbook) animation frames |
+
+and a `manifest.tsv` listing every model (folder, triangle / material / texture / animation
+counts, recolors, which file it came from, warnings).
+
+None of the formats contain their textures: they reference the PNG files beside them, since
+The Models Resource wants textures as separate files. Keep the PNGs next to the models when
+moving them.
+
+No GUI and no Blender needed: plain Python 3.9+ with `numpy` and `Pillow`.
+
+## Install
+
+```
+pip install numpy pillow
+```
+
+## Usage
+
+```
+python mphdsrip.py "Metroid Prime Hunters (USA).nds" -o mph_models
+python mphdsrip.py extracted_files/ -o mph_models          # a folder of files extracted from the ROM
+python mphdsrip.py mph_files.zip -o mph_models             # or a zip of that folder
+python mphdsrip.py rom.nds -o out --only Samus_lod0,Kanden*  # some models only (wildcards work)
+python mphdsrip.py rom.nds --list                          # list what would be ripped
+```
+
+The input can be the `.nds` ROM itself (its file system is read directly) or the files
+extracted from it with any tool (ndstool, Tinke, DSLazy...), as a folder or a zip: the folder
+holding `models/` and `archives/` is found automatically. The `.arc` archives (rooms, the
+hunters, shared effects) are unpacked in memory; an already unpacked `_archives` folder (as
+MphRead makes) works too.
+
+| option | effect |
+|---|---|
+| `--only LIST` | only these model / room names or output folder names (comma-separated, `*` and `?` allowed) |
+| `--kinds LIST` | what to rip: `model`, `room`, `interface` (menu and HUD models), `unlisted` (model files the game data doesn't name, see below). Default `model,room,unlisted` |
+| `--room-nodes game\|all` | rooms: only the parts the game shows in that room (default), or every part, layer-specific ones included |
+| `--no-anim` | no animations (and no skeletons: every model is written as a static mesh) |
+| `--no-gltf`, `--no-dae`, `--no-obj` | skip those formats |
+| `--debug` | stop at the first error with a traceback |
+
+## Output layout
+
+```
+mph_models/
+  manifest.tsv
+  Models/Samus_lod0/   Samus_lod0_pal_01.{gltf,dae,obj,mtl}  Samus_lod0_pal_02...  Samus_lod0.bin  *.png
+  Models/AlimbicDoor/  ...
+  Rooms/Alinos_Gateway/  UNIT1_LAND.{gltf,bin,dae,obj,mtl} + textures
+  Unlisted/<model file name>/ ...
+```
+
+### What's in the game, and where the list comes from
+
+MPH has no table of its models in a readable form: the game code knows which files make up
+each model. mphdsrip uses the list worked out by the [MphRead](https://github.com/NoneGiven/MphRead)
+project (`data/models.tsv`, `data/rooms.tsv`, generated from MphRead's metadata by
+`tools/gen_metadata.py`): for every model, its model file, its animation file(s) and, per
+recolor, where its textures and palettes come from (many models keep their textures in a
+separate `_Tex.bin`, or share another model's). Rooms get their in-game names ("Alinos
+Gateway"); rooms that load the same model with the same visible parts are ripped once, the
+folder named after all of them.
+
+Any other `*_Model.bin` in the game (test models, leftovers) is ripped too, as **Unlisted**,
+with the textures in its own file.
+
+### Recolors
+
+Models that come in several colours (the hunters' palette swaps and team colours, door
+colours...) get one set of `.gltf` / `.dae` / `.obj` + `.mtl` files per recolor, named
+`<name>_<recolor>`. All of a model's `.gltf` files share one `.bin`. Textures that are
+identical between recolors are written once.
+
+### Skeletons and animations
+
+Models with node animations get a skeleton: each node of the model is a joint, and every
+vertex follows the node the game moves it with (weight 1 — the DS has no vertex blending).
+Each animation is a separate clip in the glTF (`anim_00`, `anim_01`... or the game's names
+where known: the hunters' `Idle`, `WalkForward`, `Morph`... from `data/anim_names.tsv`), at
+30 frames a second, the game's rate. In the DAE they are laid end to end on one timeline,
+each also given as an `<animation_clip>`.
+
+Models without node animations are written as static meshes in their rest pose, one object
+per part, without a skeleton. Rooms are static except for their animated parts.
+
+The OBJ is always the rest pose.
+
+### Materials
+
+Materials keep the game's colour, transparency (material alpha, and textures with alpha:
+`MASK` for cut-out, `BLEND` for translucent), culling (`doubleSided` where the game draws both
+sides; faces the game culls from the front are turned around) and texture wrapping (repeat,
+clamp, mirror). Unlit materials use `KHR_materials_unlit`. Vertex colours are kept; a
+material whose vertices all share one colour gets it as its own colour instead, so OBJ viewers
+(which ignore vertex colours) show it.
+
+OBJ has no mirrored texture wrapping: for those materials the `.mtl` points to a
+`..._mirrorS/T/ST.png` copy of the texture with its mirror image appended, and the OBJ's UVs
+are scaled to match.
+
+### What can't be carried over
+
+- **Environment-mapped materials** (the game makes their UVs from the normals: reflective
+  visors and metal) have the UVs of the model file, which only make sense in the game. They are
+  marked in the manifest (`env_mapped`) and in the glTF material's `extras`.
+- **Billboards** (parts that always face the camera) are exported facing their rest direction;
+  counted in the manifest.
+- **Texture animations** (flipbooks), **UV scrolling** and **material colour animations**
+  aren't in the model files: the flipbook frames are written as PNGs.
+
+## Credits
+
+The model, animation, texture and archive formats, and the list of models, rooms and
+recolors, come from **[MphRead](https://github.com/NoneGiven/MphRead)** by NoneGiven
+(MIT License): mphdsrip's parsers are a Python port of its C# code. MphRead in turn credits
+dsgraph, Chemical's model format documentation, McKay42's mph-model-viewer and
+mph-arc-extractor, and Barubary's dsdecmp.
+
+MphRead's licence is in `LICENSE-MphRead`. mphdsrip itself is under the GPL v3 (`LICENSE`).

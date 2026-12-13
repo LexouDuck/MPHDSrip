@@ -1,0 +1,338 @@
+#!/usr/bin/env python3
+"""
+mphdsrip - batch 3D model ripper for Metroid Prime Hunters (Nintendo DS).
+
+    python mphdsrip.py "Metroid Prime Hunters (USA).nds" -o mph_models
+    python mphdsrip.py extracted_rom_folder/ -o mph_models
+    python mphdsrip.py rom.nds -o out --only Samus_lod0,Kanden_lod0
+    python mphdsrip.py rom.nds --list
+
+See README.md.
+"""
+import argparse
+import fnmatch
+import os
+import sys
+import time
+import traceback
+
+import export
+import mphmodel as M
+import ndsfs
+from scene import build_scene, texture_animation_frames
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+DATA = os.path.join(HERE, "data")
+
+
+# --------------------------------------------------------------------------- catalog
+
+def _tsv(path):
+    rows = []
+    with open(path, encoding="utf-8") as f:
+        header = None
+        for line in f:
+            line = line.rstrip("\n")
+            if not line or line.startswith("#"):
+                continue
+            cols = line.split("\t")
+            if header is None:
+                header = cols
+                continue
+            rows.append(dict(zip(header, cols + [""] * (len(header) - len(cols)))))
+    return rows
+
+
+def _recolors(text):
+    out = []
+    for part in text.split(" ; "):
+        name, rest = part.split("=", 1)
+        model, tex, pal, rep, rid = (rest.split("|") + [""] * 5)[:5]
+        ids = {}
+        if rid:
+            for kv in rid.split(","):
+                k, v = kv.split(">")
+                ids[int(k)] = [int(x) for x in v.split("+")]
+        out.append(dict(name=name, model=model, texture=tex, palette=pal, replace=rep, replace_ids=ids))
+    return out
+
+
+def load_anim_names():
+    out = []
+    path = os.path.join(DATA, "anim_names.tsv")
+    if os.path.exists(path):
+        for r in _tsv(path):
+            out.append((r["models"].split(","), {int(i): n for i, n in
+                                                 (x.split("=") for x in r["names"].split(","))}))
+    return out
+
+
+def anim_names_for(table, name):
+    for pats, names in table:
+        if any(fnmatch.fnmatchcase(name, p) for p in pats):
+            return names
+    return None
+
+
+def room_layer_mask(row):
+    layer = int(row["node_layer"] or 0)
+    if row["multiplayer"] == "1":
+        return 0x20 | 0x08                       # MultiplayerU | MultiplayerLod0 (2 players, most detail)
+    if layer > 0:
+        return ((1 << layer) & 0xFF) << 6
+    return 0
+
+
+def node_layer_flags(name):
+    """MphRead Model.FilterNodes: which layers a room node named '_...' belongs to."""
+    flags = 0
+    for i in range(0, len(name) - 3, 4):
+        chunk = name[i:i + 4]
+        if chunk.startswith("_s"):
+            try:
+                n = int(chunk[2:])
+            except ValueError:
+                n = None
+            if n is not None and 0 <= n < 26:
+                flags = (flags & 0xC03F) | (((((flags << 18) & 0xFFFFFFFF) >> 24) | (1 << n)) << 6)
+                continue
+        if chunk == "_ml0":
+            flags |= 0x08
+        elif chunk == "_ml1":
+            flags |= 0x10
+        elif chunk == "_mpu":
+            flags |= 0x20
+        elif chunk == "_ctf":
+            flags |= 0x4000
+    return flags
+
+
+def room_visible_nodes(model, mask, room_name):
+    vis = []
+    for n in model.nodes:
+        ok = True
+        if n.name.startswith("_") and (node_layer_flags(n.name) & mask) == 0:
+            ok = False
+        vis.append(ok)
+    if room_name == "UNIT2_C6" and len(vis) > 46:
+        vis[46] = False      # a decal the game never shows (not on any surface), as in MphRead
+    out = []
+    for i, n in enumerate(model.nodes):
+        ok, p, depth = vis[i], n.parent, 0
+        while ok and 0 <= p < len(model.nodes) and depth < len(model.nodes):
+            ok = vis[p]
+            p = model.nodes[p].parent
+            depth += 1
+        out.append(ok)
+    return out
+
+
+class Item:
+    def __init__(self, kind, name, folder, model, anim, share, recolors, room=None, title=None):
+        self.kind, self.name, self.folder = kind, name, folder
+        self.model, self.anim, self.share, self.recolors = model, anim, share, recolors
+        self.room = room          # rooms.tsv row(s)
+        self.title = title or name
+
+
+def catalog(files, kinds):
+    items = []
+    referenced = set()
+    for r in _tsv(os.path.join(DATA, "models.tsv")):
+        kind = "interface" if r["category"] == "interface" else "model"
+        recs = _recolors(r["recolors"])
+        for rc in recs:
+            referenced.add(rc["model"].lower())
+            referenced.add(rc["texture"].lower())
+        referenced.add(r["model"].lower())
+        if kind in kinds:
+            items.append(Item(kind, r["name"], r["name"], r["model"], r["anim"], r["anim_share"], recs))
+    rooms = {}
+    for r in _tsv(os.path.join(DATA, "rooms.tsv")):
+        referenced.add(r["model"].lower())
+        if "room" not in kinds:
+            continue
+        key = (r["model"].lower(), room_layer_mask(r))
+        rooms.setdefault(key, []).append(r)
+    for (_m, _mask), rows in rooms.items():
+        r = rows[0]
+        names = []
+        for x in rows:
+            nm = x["ingame_name"] or x["name"]
+            if nm not in names:
+                names.append(nm)
+        title = " + ".join(names)
+        folder = export.safe(title.replace(" ", "_"))
+        tex = r["texture"] or r["model"]
+        items.append(Item("room", r["name"], folder, r["model"], r["anim"], "",
+                          [dict(name="default", model=r["model"], texture=tex, palette=tex, replace="",
+                                replace_ids={})], room=rows, title=title))
+    if "unlisted" in kinds:
+        for disp in sorted(files.all_paths(), key=str.lower):
+            low = disp.lower()
+            if not low.endswith("_model.bin") or low in referenced:
+                continue
+            base = os.path.basename(disp)[:-len("_model.bin")]
+            stem = os.path.dirname(disp)
+            anim = None
+            for cand in (f"{stem}/{base}_Anim.bin",):
+                if files.exists(cand):
+                    anim = cand
+            items.append(Item("unlisted", base, base, disp, anim, "",
+                              [dict(name="default", model=disp, texture=disp, palette=disp, replace="",
+                                    replace_ids={})]))
+    # unique folder names within each kind
+    seen = {}
+    for it in items:
+        k = (it.kind, it.folder.lower())
+        if k in seen:
+            seen[k] += 1
+            it.folder = f"{it.folder}_{seen[k]}"
+        else:
+            seen[k] = 1
+    return items
+
+
+# --------------------------------------------------------------------------- ripping
+
+KIND_FOLDERS = {"model": "Models", "room": "Rooms", "interface": "Interface", "unlisted": "Unlisted"}
+
+
+def rip(files, item, out, args, anim_table):
+    data = files.read(item.model)
+    model = M.Model(item.name, data)
+    if not model.meshes:
+        return None
+    model.load_recolors(files, item.recolors)
+    if not args.no_anim:
+        model.load_animations(files, item.anim, item.share)
+    node_filter = None
+    is_room = item.kind == "room"
+    if is_room and args.room_nodes == "game":
+        vis = room_visible_nodes(model, room_layer_mask(item.room[0]), item.room[0]["name"])
+        node_filter = lambda n: vis[n.index]   # noqa: E731
+    sc = build_scene(model, is_room=is_room, node_filter=node_filter,
+                     anim_names=anim_names_for(anim_table, item.name))
+    if not sc.objects:
+        return None
+    folder = os.path.join(out, KIND_FOLDERS[item.kind], item.folder)
+    os.makedirs(folder, exist_ok=True)
+    base = export.safe(item.name)
+    texset = export.TextureSet(folder, base, sc)
+    multi = len(sc.recolors) > 1
+    geo = export.GltfGeometry(sc) if not args.no_gltf else None
+    if geo:
+        export.write_bin(folder, base + ".bin", geo)
+    extras = dict(game="Metroid Prime Hunters (Nintendo DS)", model_file=item.model,
+                  animation_files=[p for p in (item.anim, item.share) if p])
+    for r, rname in enumerate(sc.recolors):
+        fbase = f"{base}_{export.safe(rname)}" if multi else base
+        comment = f"{item.title} ({rname}) - Metroid Prime Hunters (DS), ripped with mphdsrip"
+        if geo:
+            export.write_gltf(folder, fbase, base + ".bin", geo, sc, r, texset, dict(extras, recolor=rname))
+        if not args.no_dae:
+            export.write_dae(folder, fbase, sc, r, texset)
+        if not args.no_obj:
+            export.write_obj(folder, fbase, sc, r, texset, comment)
+    # texture (flipbook) animation frames
+    tex_frames = 0
+    if not args.no_anim:
+        tframes = texture_animation_frames(model, sc)
+        for mi, anims in tframes.items():
+            mname = export.safe(model.materials[mi].name)
+            for ai, _fc, seq in anims:
+                done = {}
+                for _frame, t, p in seq:
+                    if (t, p) in done:
+                        continue
+                    for r, rc in enumerate(model.recolors):
+                        im = rc.rgba(t, p)
+                        if im is None:
+                            continue
+                        rn = f"_{export.safe(rc.name)}" if multi else ""
+                        fn = f"{base}{rn}_texanim{ai:02d}_{mname}_{len(done):02d}.png"
+                        from PIL import Image
+                        Image.fromarray(im, "RGBA").save(os.path.join(folder, fn))
+                        tex_frames += 1
+                    done[(t, p)] = True
+    ntris = sum(len(p.tris) for o in sc.objects for p in o["prims"])
+    return dict(kind=item.kind, name=item.name, title=item.title, folder=os.path.relpath(folder, out),
+                mode="skinned" if sc.skinned else "static", objects=len(sc.objects), triangles=ntris,
+                materials=len(sc.materials_used), textures=len(texset.written), recolors=",".join(sc.recolors),
+                animations=len(sc.animations), texture_anim_frames=tex_frames,
+                billboards=sum(1 for j in sc.joints if j["billboard"]) if sc.joints else 0,
+                env_mapped=sum(1 for mi in sc.materials_used if sc.materials[mi]["env_map"]),
+                model_file=item.model, warnings=" | ".join(sc.warnings))
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("input", help=".nds ROM, folder of extracted ROM files, or .zip of them")
+    ap.add_argument("-o", "--out", default="mph_models", help="output folder (default mph_models)")
+    ap.add_argument("--only", help="comma-separated model/room names or folder names (wildcards allowed)")
+    ap.add_argument("--kinds", default="model,room,unlisted",
+                    help="what to rip: model, room, interface, unlisted (default model,room,unlisted)")
+    ap.add_argument("--room-nodes", choices=["game", "all"], default="game",
+                    help="rooms: only the parts the game shows in that room (default), or every part")
+    ap.add_argument("--no-gltf", action="store_true")
+    ap.add_argument("--no-dae", action="store_true")
+    ap.add_argument("--no-obj", action="store_true")
+    ap.add_argument("--no-anim", action="store_true", help="no animations (static models)")
+    ap.add_argument("--list", action="store_true", help="list what would be ripped and stop")
+    ap.add_argument("--debug", action="store_true", help="stop at the first error with a traceback")
+    args = ap.parse_args(argv)
+
+    files = ndsfs.GameFiles(args.input)
+    if files.game_code and not files.game_code.startswith(("AMH", "A76")):
+        print(f"warning: game code {files.game_code} is not Metroid Prime Hunters", file=sys.stderr)
+    kinds = {k.strip() for k in args.kinds.split(",") if k.strip()}
+    items = catalog(files, kinds)
+    if args.only:
+        pats = [p.strip() for p in args.only.split(",") if p.strip()]
+        items = [it for it in items if any(fnmatch.fnmatch(it.name.lower(), p.lower())
+                                           or fnmatch.fnmatch(it.folder.lower(), p.lower()) for p in pats)]
+    if args.list:
+        for it in items:
+            have = "ok " if files.exists(it.model) else "-- "
+            print(f"{have}{it.kind:9s} {it.name:32s} {it.model}")
+        return
+    os.makedirs(args.out, exist_ok=True)
+    anim_table = load_anim_names()
+    rows, missing, failed = [], [], []
+    t0 = time.time()
+    for i, it in enumerate(items):
+        if not files.exists(it.model):
+            missing.append(it)
+            continue
+        try:
+            res = rip(files, it, args.out, args, anim_table)
+        except ndsfs.FileNotInGame as e:
+            missing.append(it)
+            print(f"[{i + 1}/{len(items)}] {it.name}: missing file {e}", file=sys.stderr)
+            continue
+        except Exception as e:     # noqa: BLE001
+            if args.debug:
+                raise
+            failed.append((it, e))
+            print(f"[{i + 1}/{len(items)}] {it.name}: FAILED {type(e).__name__}: {e}", file=sys.stderr)
+            traceback.print_exc(limit=3)
+            continue
+        if res is None:
+            continue
+        rows.append(res)
+        print(f"[{i + 1}/{len(items)}] {res['folder']}: {res['triangles']} tris, {res['textures']} textures, "
+              f"{res['animations']} anims")
+    cols = ["kind", "name", "title", "folder", "mode", "objects", "triangles", "materials", "textures", "recolors",
+            "animations", "texture_anim_frames", "billboards", "env_mapped", "model_file", "warnings"]
+    with open(os.path.join(args.out, "manifest.tsv"), "w", encoding="utf-8", newline="\n") as f:
+        f.write("\t".join(cols) + "\n")
+        for r in rows:
+            f.write("\t".join(str(r[c]) for c in cols) + "\n")
+    print(f"{len(rows)} models in {time.time() - t0:.0f} s; {len(missing)} not in this game's files, "
+          f"{len(failed)} failed")
+    for it, e in failed:
+        print(f"  failed: {it.name}: {e}")
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,11 @@
+# animation names by index, from MphRead's PlayerEntity.cs enums (PlayerAnimation, GunAnimation, *AltAnim)
+# models: comma-separated name patterns; names: index=name,...
+models	names
+Samus_lod*,Kanden_lod*,Spire_lod*,Trace_lod*,Nox_lod*,Sylux_lod*,Weavel_lod*,Guardian_lod*	0=Morph,1=Flourish,2=WalkForward,3=Unmorph,4=DamageBack,5=DamageFront,6=DamageLeft,7=DamageRight,8=Idle,9=LandNeutral,10=LandLeft,11=LandRight,12=JumpNeutral,13=JumpBack,14=JumpForward,15=JumpLeft,16=JumpRight,17=Unused17,18=WalkBackward,19=Spawn,20=WalkLeft,21=WalkRight,22=Turn,23=Charge,24=ChargeShoot,25=Shoot
+SamusGun,KandenGun,SpireGun,TraceGun,NoxGun,SyluxGun,WeavelGun	0=FullCharge,1=ChargeShot,2=Charging,3=Idle,4=Switch,5=FullChargeMissile,6=ChargingMissile,7=MissileClose,8=MissileOpen,9=Unknown9,10=MissileShot,11=UpDown,12=Shot
+TraceAlt_lod0	0=Idle,1=Attack,2=MoveLeft,3=MoveForward,4=MoveRight,5=MoveBackward
+WeavelAlt_lod0	0=Idle,1=Attack,2=MoveLeft,3=MoveForward,4=MoveRight,5=Turn,6=MoveBackward
+KandenAlt_lod0	0=Idle,1=TailOut,2=TailIn
+NoxAlt_lod0	0=Extend
+SyluxAlt_lod0	0=Idle
+SpireAlt_lod0	0=Attack
