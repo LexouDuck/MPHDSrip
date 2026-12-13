@@ -180,6 +180,14 @@ def map_folder_name(name):
     return name
 
 
+def cockpit_folder_name(name):
+    """'unit2_land_cockpit' -> 'Celestial_Archives'."""
+    m = re.match(r"(unit\d|gorea)_land_cockpit$", name, re.I)
+    if m:
+        return dict(AREA_NAMES, gorea="Oubliette").get(m.group(1).lower(), name)
+    return name
+
+
 def map_object_grouping(model):
     """Area maps: one node per room under the root, the room's shapes below it. Each room
     becomes one object, named after the room: 'Unit1_Land (Alinos Gateway)'."""
@@ -208,16 +216,25 @@ class Item:
 def catalog(files, kinds):
     items = []
     referenced = set()
+    room_rows = _tsv(os.path.join(DATA, "rooms.tsv"))
     for r in _tsv(os.path.join(DATA, "models.tsv")):
-        kind = r["category"] if r["category"] in ("interface", "map") else "model"
+        kind = r["category"] if r["category"] in ("interface", "map", "cockpit") else "model"
         recs = _recolors(r["recolors"])
         for rc in recs:
             referenced.add(rc["model"].lower())
             referenced.add(rc["texture"].lower())
         referenced.add(r["model"].lower())
         if kind in kinds:
-            folder = map_folder_name(r["name"]) if kind == "map" else r["name"]
-            items.append(Item(kind, r["name"], folder, r["model"], r["anim"], r["anim_share"], recs))
+            folder = {"map": map_folder_name, "cockpit": cockpit_folder_name}.get(kind, str)(r["name"])
+            it = Item(kind, r["name"], folder, r["model"], r["anim"], r["anim_share"], recs)
+            if kind == "cockpit":
+                # a lighter copy of the area's landing-site room, drawn like the room
+                land = r["name"].lower().replace("_cockpit", "")
+                rows = [x for x in room_rows if x["name"].lower() == land]
+                if rows:
+                    it.room = rows[:1]
+                    it.title = f"{rows[0]['ingame_name'] or rows[0]['name']} (cockpit view)"
+            items.append(it)
     rooms = {}
     for r in _tsv(os.path.join(DATA, "rooms.tsv")):
         referenced.add(r["model"].lower())
@@ -278,7 +295,8 @@ def catalog(files, kinds):
 
 # --------------------------------------------------------------------------- ripping
 
-KIND_FOLDERS = {"model": "Models", "room": "Rooms", "map": "Maps", "interface": "Interface", "unlisted": "Unlisted"}
+KIND_FOLDERS = {"model": "Models", "room": "Rooms", "map": "Maps", "cockpit": "Cockpit_Views", "interface": "Interface",
+                "unlisted": "Unlisted"}
 
 
 def rip(files, item, out, args, anim_table, rest_table=()):
@@ -290,7 +308,7 @@ def rip(files, item, out, args, anim_table, rest_table=()):
     if not args.no_anim:
         model.load_animations(files, item.anim, item.share)
     node_filter = None
-    is_room = item.kind == "room"
+    is_room = item.kind == "room" or (item.kind == "cockpit" and item.room is not None)
     if is_room and args.room_nodes == "game":
         vis = room_visible_nodes(model, room_layer_mask(item.room[0]), item.room[0]["name"])
         node_filter = lambda n: vis[n.index]   # noqa: E731
@@ -362,8 +380,9 @@ def main(argv=None):
     ap.add_argument("input", help=".nds ROM, folder of extracted ROM files, or .zip of them")
     ap.add_argument("-o", "--out", default="mph_models", help="output folder (default mph_models)")
     ap.add_argument("--only", help="comma-separated model/room names or folder names (wildcards allowed)")
-    ap.add_argument("--kinds", default="model,room,map,unlisted",
-                    help="what to rip: model, room, map, interface, unlisted (default model,room,map,unlisted)")
+    ap.add_argument("--kinds", default="model,room,map,cockpit,unlisted",
+                    help="what to rip: model, room, map, cockpit, interface, unlisted "
+                         "(default model,room,map,cockpit,unlisted)")
     ap.add_argument("--room-nodes", choices=["game", "all"], default="game",
                     help="rooms: only the parts the game shows in that room (default), or every part")
     ap.add_argument("--game-axes", action="store_true",

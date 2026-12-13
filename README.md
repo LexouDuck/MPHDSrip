@@ -50,7 +50,7 @@ MphRead makes) works too.
 | option | effect |
 |---|---|
 | `--only LIST` | only these model / room names or output folder names (comma-separated, `*` and `?` allowed) |
-| `--kinds LIST` | what to rip: `model`, `room`, `interface` (menu and HUD models), `map` (the area maps), `unlisted` (model files the game data doesn't name, see below). Default `model,room,map,unlisted` |
+| `--kinds LIST` | what to rip: `model`, `room`, `interface` (menu and HUD models), `map` (the area maps), `cockpit` (the landing sites seen from the cockpit), `unlisted` (model files the game data doesn't name, see below). Default `model,room,map,cockpit,unlisted` |
 | `--preview` | also write a `preview.glb` in each folder (see above) |
 | `--room-nodes game\|all` | rooms: only the parts the game shows in that room (default), or every part, layer-specific ones included |
 | `--game-axes` | keep the game's orientation, where models face -Z (by default they are turned round to face +Z, see below) |
@@ -72,6 +72,7 @@ mph_models/
   Rooms/Multiplayer/Combat_Hall/  MP3_PROVING_GROUND.*
   Rooms/Shared/Biodefense_Chamber_02-05-04/  UNIT1_B1.*
   Maps/Alinos_1/  unit1_1nav.*    Maps/Celestial_Archives_2/ ...   Maps/Door_NAV/  Maps/PlayerPos_NAV/
+  Cockpit_Views/Alinos/  unit1_land_cockpit.*   Cockpit_Views/Oubliette/ ...
   Unlisted/<model file name>/ ...
 ```
 
@@ -99,6 +100,13 @@ player-position markers drawn on them. Each room of a map is one object, named a
 map's node and the room's in-game name (`Unit1_Land (Alinos Gateway)`); `Con01`... are the
 corridors between them. The maps are plain white in the files: the game colours rooms
 (visited or not, current room) as it draws them.
+
+### Cockpit views
+
+`Cockpit_Views` has the landing sites as the game shows them from the gunship's cockpit,
+when landing and taking off (`hud/*_land_cockpit`): lighter copies of each area's gateway
+room, the Oubliette's included. They are ripped like rooms: in room space, with the parts the
+landing-site room shows in the story.
 
 ### What's in the game, and where the list comes from
 

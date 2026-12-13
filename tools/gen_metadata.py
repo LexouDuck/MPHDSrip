@@ -398,6 +398,8 @@ def parse_models(mph_src):
         m["category"] = "interface"
         if m["model"].lower().startswith("hud/") and "nav" in m["name"].lower():
             m["category"] = "map"           # the 3D area maps (Thermal Positioner) and their markers
+        elif m["model"].lower().startswith("hud/") and "cockpit" in m["name"].lower():
+            m["category"] = "cockpit"       # the landing sites as seen from the gunship's cockpit
         models.append(m)
     return models
 
