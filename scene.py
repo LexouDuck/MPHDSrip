@@ -129,7 +129,8 @@ def node_anim_groups(model):
     return out
 
 
-def build_scene(model, is_room=False, node_filter=None, anim_names=None, keep_disabled=True, face_front=True):
+def build_scene(model, is_room=False, node_filter=None, anim_names=None, keep_disabled=True, face_front=True,
+                rest_anim=None):
     sc = Scene()
     sc.name = model.name
     sc.is_room = is_room
@@ -147,6 +148,18 @@ def build_scene(model, is_room=False, node_filter=None, anim_names=None, keep_di
             local.append(np.eye(4))
         else:
             local.append(game_node_matrix(n.scale, n.angle, n.position))
+    # models whose node rest pose isn't what the game shows (the arm cannons' parts lie apart
+    # until an animation puts them together): rest in the first frame of the given animation
+    sc.rest_anim = None
+    if rest_anim is not None and 0 <= rest_anim < len(model.anims["node"]):
+        g = model.anims["node"][rest_anim]
+        if g is not None and g.frame_count > 0:
+            for i, n in enumerate(nodes):
+                e = g.entries.get(n.name)
+                if e is not None:
+                    sv, rot, tr = M.node_anim_trs(g, e, 0)
+                    local[i] = trs_matrix(tr, euler_quat(*rot), sv)
+            sc.rest_anim = rest_anim
     world = [None] * nn
 
     def get_world(i, depth=0):

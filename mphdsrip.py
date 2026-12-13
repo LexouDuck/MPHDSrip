@@ -67,6 +67,22 @@ def load_anim_names():
     return out
 
 
+def load_rest_poses():
+    out = []
+    path = os.path.join(DATA, "rest_pose.tsv")
+    if os.path.exists(path):
+        for r in _tsv(path):
+            out.append((r["models"].split(","), int(r["animation"])))
+    return out
+
+
+def rest_pose_for(table, name):
+    for pats, idx in table:
+        if any(fnmatch.fnmatchcase(name, p) for p in pats):
+            return idx
+    return None
+
+
 def anim_names_for(table, name):
     for pats, names in table:
         if any(fnmatch.fnmatchcase(name, p) for p in pats):
@@ -234,7 +250,7 @@ def catalog(files, kinds):
 KIND_FOLDERS = {"model": "Models", "room": "Rooms", "interface": "Interface", "unlisted": "Unlisted"}
 
 
-def rip(files, item, out, args, anim_table):
+def rip(files, item, out, args, anim_table, rest_table=()):
     data = files.read(item.model)
     model = M.Model(item.name, data)
     if not model.meshes:
@@ -248,7 +264,8 @@ def rip(files, item, out, args, anim_table):
         vis = room_visible_nodes(model, room_layer_mask(item.room[0]), item.room[0]["name"])
         node_filter = lambda n: vis[n.index]   # noqa: E731
     sc = build_scene(model, is_room=is_room, node_filter=node_filter,
-                     anim_names=anim_names_for(anim_table, item.name), face_front=not args.game_axes)
+                     anim_names=anim_names_for(anim_table, item.name), face_front=not args.game_axes,
+                     rest_anim=None if args.raw_rest else rest_pose_for(rest_table, item.name))
     if not sc.objects:
         return None
     folder = os.path.join(out, KIND_FOLDERS[item.kind], item.folder)
@@ -297,6 +314,8 @@ def rip(files, item, out, args, anim_table):
                 mode="skinned" if sc.skinned else "static", objects=len(sc.objects), triangles=ntris,
                 materials=len(sc.materials_used), textures=len(texset.written), recolors=",".join(sc.recolors),
                 animations=len(sc.animations), texture_anim_frames=tex_frames, color_anims_skipped=skipped,
+                rest_pose=("" if sc.rest_anim is None else
+                           (anim_names_for(anim_table, item.name) or {}).get(sc.rest_anim, f"anim_{sc.rest_anim:02d}")),
                 billboards=sum(1 for j in sc.joints if j["billboard"]) if sc.joints else 0,
                 env_mapped=sum(1 for mi in sc.materials_used if sc.materials[mi]["env_map"]),
                 model_file=item.model, warnings=" | ".join(sc.warnings))
@@ -313,6 +332,8 @@ def main(argv=None):
                     help="rooms: only the parts the game shows in that room (default), or every part")
     ap.add_argument("--game-axes", action="store_true",
                     help="keep the game's orientation (models face -Z) instead of turning them to face +Z")
+    ap.add_argument("--raw-rest", action="store_true",
+                    help="keep the model files' own rest pose everywhere (see data/rest_pose.tsv)")
     ap.add_argument("--no-gltf", action="store_true")
     ap.add_argument("--no-dae", action="store_true")
     ap.add_argument("--no-obj", action="store_true")
@@ -339,6 +360,7 @@ def main(argv=None):
         return
     os.makedirs(args.out, exist_ok=True)
     anim_table = load_anim_names()
+    rest_table = load_rest_poses()
     rows, missing, failed = [], [], []
     t0 = time.time()
     for i, it in enumerate(items):
@@ -346,7 +368,7 @@ def main(argv=None):
             missing.append(it)
             continue
         try:
-            res = rip(files, it, args.out, args, anim_table)
+            res = rip(files, it, args.out, args, anim_table, rest_table)
         except ndsfs.FileNotInGame as e:
             missing.append(it)
             print(f"[{i + 1}/{len(items)}] {it.name}: missing file {e}", file=sys.stderr)
@@ -363,7 +385,7 @@ def main(argv=None):
         rows.append(res)
         print(f"[{i + 1}/{len(items)}] {res['folder']}: {res['triangles']} tris, {res['textures']} textures, "
               f"{res['animations']} anims")
-    cols = ["kind", "name", "title", "folder", "mode", "objects", "triangles", "materials", "textures", "recolors",
+    cols = ["kind", "name", "title", "folder", "mode", "rest_pose", "objects", "triangles", "materials", "textures", "recolors",
             "animations", "texture_anim_frames", "color_anims_skipped", "billboards", "env_mapped", "model_file", "warnings"]
     with open(os.path.join(args.out, "manifest.tsv"), "w", encoding="utf-8", newline="\n") as f:
         f.write("\t".join(cols) + "\n")

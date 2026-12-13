@@ -47,6 +47,7 @@ MphRead makes) works too.
 | `--kinds LIST` | what to rip: `model`, `room`, `interface` (menu and HUD models), `unlisted` (model files the game data doesn't name, see below). Default `model,room,unlisted` |
 | `--room-nodes game\|all` | rooms: only the parts the game shows in that room (default), or every part, layer-specific ones included |
 | `--game-axes` | keep the game's orientation, where models face -Z (by default they are turned round to face +Z, see below) |
+| `--raw-rest` | rest every model in its file's own pose (see "Skeletons and animations") |
 | `--no-anim` | no animations (and no skeletons: every model is written as a static mesh) |
 | `--no-gltf`, `--no-dae`, `--no-obj` | skip those formats |
 | `--debug` | stop at the first error with a traceback |
@@ -111,6 +112,12 @@ alt forms', and their arm cannons', where each animation has a base clip and one
 weapon for that weapon's effects, e.g. `Charging` and `Charging_Judicator`), at
 30 frames a second, the game's rate. In the DAE they are laid end to end on one timeline,
 each also given as an `<animation_clip>`.
+
+The rest (bind) pose is the one in the model file: the hunters stand in a T-pose. The arm
+cannons are the exception: in their file the barrel parts lie apart until an animation puts
+them together, so they rest in the first frame of their `Idle` clip, as the game shows them
+(`data/rest_pose.tsv` lists such models; the manifest's `rest_pose` column says which clip
+was used). `--raw-rest` keeps the file's rest pose for them too.
 
 Models without node animations are written as static meshes in their rest pose, one object
 per part, without a skeleton. Rooms are static except for their animated parts.

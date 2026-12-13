@@ -1,0 +1,4 @@
+# models whose node rest pose is not how the game shows them: they rest in frame 0 of this animation
+# (the arm cannons: their parts lie apart until an animation puts them together; 24 = Idle)
+models	animation
+SamusGun,KandenGun,TraceGun,SyluxGun,NoxGun,SpireGun,WeavelGun,GuardianGun	24
