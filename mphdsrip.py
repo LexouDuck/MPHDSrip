@@ -248,7 +248,7 @@ def rip(files, item, out, args, anim_table):
         vis = room_visible_nodes(model, room_layer_mask(item.room[0]), item.room[0]["name"])
         node_filter = lambda n: vis[n.index]   # noqa: E731
     sc = build_scene(model, is_room=is_room, node_filter=node_filter,
-                     anim_names=anim_names_for(anim_table, item.name))
+                     anim_names=anim_names_for(anim_table, item.name), face_front=not args.game_axes)
     if not sc.objects:
         return None
     folder = os.path.join(out, KIND_FOLDERS[item.kind], item.folder)
@@ -310,6 +310,8 @@ def main(argv=None):
                     help="what to rip: model, room, interface, unlisted (default model,room,unlisted)")
     ap.add_argument("--room-nodes", choices=["game", "all"], default="game",
                     help="rooms: only the parts the game shows in that room (default), or every part")
+    ap.add_argument("--game-axes", action="store_true",
+                    help="keep the game's orientation (models face -Z) instead of turning them to face +Z")
     ap.add_argument("--no-gltf", action="store_true")
     ap.add_argument("--no-dae", action="store_true")
     ap.add_argument("--no-obj", action="store_true")

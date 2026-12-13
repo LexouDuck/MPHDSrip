@@ -129,7 +129,7 @@ def node_anim_groups(model):
     return out
 
 
-def build_scene(model, is_room=False, node_filter=None, anim_names=None, keep_disabled=True):
+def build_scene(model, is_room=False, node_filter=None, anim_names=None, keep_disabled=True, face_front=True):
     sc = Scene()
     sc.name = model.name
     sc.is_room = is_room
@@ -365,7 +365,27 @@ def build_scene(model, is_room=False, node_filter=None, anim_names=None, keep_di
                 continue
             name = (anim_names or {}).get(gi) or f"anim_{gi:02d}"
             sc.animations.append(dict(index=gi, name=name, frames=F, fps=FPS, channels=ch))
+    if face_front:
+        turn_around(sc)
     return sc
+
+
+def turn_around(sc):
+    """Turn the scene 180 degrees about Y. The game's models face -Z; glTF wants the front
+    facing +Z (and importers then show it from the front: Blender's front view, -Y)."""
+    flip = np.array([-1.0, 1.0, -1.0])
+    R = np.diag([-1.0, 1.0, -1.0, 1.0])
+    for obj in sc.objects:
+        for pr in obj["prims"]:
+            pr.pos = (pr.pos * flip).astype(np.float32)
+            pr.nrm = (pr.nrm * flip).astype(np.float32)
+    qflip = np.array([1.0, -1.0, 1.0, -1.0])     # conjugating by a half turn about Y
+    for j in sc.joints:
+        j["t"] = j["t"] * flip
+        j["q"] = j["q"] * qflip
+    sc.joint_world = [R @ m @ R for m in sc.joint_world]
+    for a in sc.animations:
+        a["channels"] = {j: (T * flip, Q * qflip, S) for j, (T, Q, S) in a["channels"].items()}
 
 
 def texture_animation_frames(model, sc):

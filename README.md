@@ -47,6 +47,7 @@ MphRead makes) works too.
 | `--only LIST` | only these model / room names or output folder names (comma-separated, `*` and `?` allowed) |
 | `--kinds LIST` | what to rip: `model`, `room`, `interface` (menu and HUD models), `unlisted` (model files the game data doesn't name, see below). Default `model,room,unlisted` |
 | `--room-nodes game\|all` | rooms: only the parts the game shows in that room (default), or every part, layer-specific ones included |
+| `--game-axes` | keep the game's orientation, where models face -Z (by default they are turned round to face +Z, see below) |
 | `--no-anim` | no animations (and no skeletons: every model is written as a static mesh) |
 | `--no-gltf`, `--no-dae`, `--no-obj` | skip those formats |
 | `--debug` | stop at the first error with a traceback |
@@ -71,6 +72,14 @@ the game uses in several areas (the boss arenas and the corridors to them) goes 
 Folders take the room's in-game name; the files keep the game's internal name (`UNIT1_LAND`,
 `MP3_PROVING_GROUND`), which says where they come from. When two rooms of one area share a
 name (the two multiplayer Transfer Locks), the internal name is added to the folder name.
+
+### Units and orientation
+
+One game unit (4096 in the fixed-point data) is written as one metre, which makes Samus
+1.79 m tall. All formats are Y-up. The game's models face -Z; glTF expects the front of a
+model to face +Z, so everything (rooms included) is turned half a turn about Y, which puts
+the hunters facing the front view in Blender and other viewers. `--game-axes` keeps the
+game's coordinates instead.
 
 ### What's in the game, and where the list comes from
 
