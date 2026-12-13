@@ -58,9 +58,19 @@ mph_models/
   manifest.tsv
   Models/Samus_lod0/   Samus_lod0_pal_01.{gltf,dae,obj,mtl}  Samus_lod0_pal_02...  Samus_lod0.bin  *.png
   Models/AlimbicDoor/  ...
-  Rooms/Alinos_Gateway/  UNIT1_LAND.{gltf,bin,dae,obj,mtl} + textures
+  Rooms/Alinos/Alinos_Gateway/   UNIT1_LAND.{gltf,bin,dae,obj,mtl} + textures
+  Rooms/Celestial_Archives/...  Rooms/Vesper_Defense_Outpost/...  Rooms/Arcterra/...  Rooms/Oubliette/...
+  Rooms/Multiplayer/Combat_Hall/  MP3_PROVING_GROUND.*
+  Rooms/Shared/Biodefense_Chamber_02-05-04/  UNIT1_B1.*
   Unlisted/<model file name>/ ...
 ```
+
+Rooms are sorted by area (from the game's internal room name: `UNIT1_...` is Alinos,
+`UNIT2_...` the Celestial Archives...), multiplayer arenas into `Multiplayer`. A room model
+the game uses in several areas (the boss arenas and the corridors to them) goes to `Shared`.
+Folders take the room's in-game name; the files keep the game's internal name (`UNIT1_LAND`,
+`MP3_PROVING_GROUND`), which says where they come from. When two rooms of one area share a
+name (the two multiplayer Transfer Locks), the internal name is added to the folder name.
 
 ### What's in the game, and where the list comes from
 

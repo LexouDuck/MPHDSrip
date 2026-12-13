@@ -127,6 +127,30 @@ def room_visible_nodes(model, mask, room_name):
     return out
 
 
+AREAS = (("UNIT1", "Alinos"), ("CRYSTALROOM", "Alinos"), ("UNIT2", "Celestial_Archives"),
+         ("UNIT3", "Vesper_Defense_Outpost"), ("UNIT4", "Arcterra"), ("GOREA", "Oubliette"))
+
+
+def room_area(row):
+    """Folder for a room: its area (from the game's internal room name), Multiplayer, or Shared
+    (the corridors to the boss rooms every area uses)."""
+    if row["multiplayer"] == "1":
+        return "Multiplayer"
+    up = row["name"].upper()
+    for prefix, area in AREAS:
+        if up.startswith(prefix):
+            return area
+    return "Shared"
+
+
+def room_folder_name(names):
+    """'Biodefense Chamber 02', 'Biodefense Chamber 05' -> 'Biodefense_Chamber_02-05'."""
+    words = [n.split() for n in names]
+    if len(names) > 1 and all(len(w) == len(words[0]) and w[:-1] == words[0][:-1] for w in words):
+        names = [" ".join(words[0][:-1] + ["-".join(w[-1] for w in words)])]
+    return "+".join(export.safe(n.replace(" ", "_")) for n in names)
+
+
 class Item:
     def __init__(self, kind, name, folder, model, anim, share, recolors, room=None, title=None):
         self.kind, self.name, self.folder = kind, name, folder
@@ -154,6 +178,7 @@ def catalog(files, kinds):
             continue
         key = (r["model"].lower(), room_layer_mask(r))
         rooms.setdefault(key, []).append(r)
+    room_items = []
     for (_m, _mask), rows in rooms.items():
         r = rows[0]
         names = []
@@ -162,11 +187,22 @@ def catalog(files, kinds):
             if nm not in names:
                 names.append(nm)
         title = " + ".join(names)
-        folder = export.safe(title.replace(" ", "_"))
         tex = r["texture"] or r["model"]
-        items.append(Item("room", r["name"], folder, r["model"], r["anim"], "",
-                          [dict(name="default", model=r["model"], texture=tex, palette=tex, replace="",
-                                replace_ids={})], room=rows, title=title))
+        areas = {room_area(x) for x in rows}
+        area = areas.pop() if len(areas) == 1 else "Shared"     # one model used in several areas
+        it = Item("room", r["name"], area + "/" + room_folder_name(names), r["model"], r["anim"], "",
+                  [dict(name="default", model=r["model"], texture=tex, palette=tex, replace="", replace_ids={})],
+                  room=rows, title=title)
+        room_items.append(it)
+    # rooms with the same name in one area (the multiplayer versions of story rooms, the
+    # two Transfer Locks...): add the game's internal room name to tell them apart
+    count = {}
+    for it in room_items:
+        count[it.folder.lower()] = count.get(it.folder.lower(), 0) + 1
+    for it in room_items:
+        if count[it.folder.lower()] > 1:
+            it.folder += "__" + export.safe(it.name.replace(" ", "_"))
+    items += room_items
     if "unlisted" in kinds:
         for disp in sorted(files.all_paths(), key=str.lower):
             low = disp.lower()
@@ -290,7 +326,9 @@ def main(argv=None):
     if args.only:
         pats = [p.strip() for p in args.only.split(",") if p.strip()]
         items = [it for it in items if any(fnmatch.fnmatch(it.name.lower(), p.lower())
-                                           or fnmatch.fnmatch(it.folder.lower(), p.lower()) for p in pats)]
+                                           or fnmatch.fnmatch(it.folder.lower(), p.lower())
+                                           or fnmatch.fnmatch(it.folder.rsplit("/", 1)[-1].lower(), p.lower())
+                                           for p in pats)]
     if args.list:
         for it in items:
             have = "ok " if files.exists(it.model) else "-- "

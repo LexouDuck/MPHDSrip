@@ -23,7 +23,7 @@ WRAP_DAE = {M.REPEAT_CLAMP: "CLAMP", M.REPEAT_REPEAT: "WRAP", M.REPEAT_MIRROR: "
 
 
 def safe(s):
-    out = "".join(c if c.isalnum() or c in "-_." else "_" for c in s)
+    out = "".join(c if c.isalnum() or c in "-_.+" else "_" for c in s)
     return out or "unnamed"
 
 
