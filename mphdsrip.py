@@ -352,24 +352,25 @@ def rip(files, item, out, args, anim_table, rest_table=()):
             args.blends.add(folder, safe_model, name=fbase, tex_anims=True, variant=r)
     # texture (flipbook) animation frames
     tex_frames = 0
-    tframes = texture_animation_frames(model, sc)
-    for mi, anims in tframes.items():
-        mname = export.safe(model.materials[mi].name)
-        for ai, _fc, seq in anims:
-            done = {}
-            for _frame, t, p in seq:
-                if (t, p) in done:
-                    continue
-                for r, rc in enumerate(model.recolors):
-                    im = rc.rgba(t, p)
-                    if im is None:
+    if not args.no_tex_anims:
+        tframes = texture_animation_frames(model, sc)
+        for mi, anims in tframes.items():
+            mname = export.safe(model.materials[mi].name)
+            for ai, _fc, seq in anims:
+                done = {}
+                for _frame, t, p in seq:
+                    if (t, p) in done:
                         continue
-                    rn = f"_{export.safe(rc.name)}" if multi else ""
-                    fn = f"{base}{rn}_texanim{ai:02d}_{mname}_{len(done):02d}.png"
-                    from PIL import Image
-                    Image.fromarray(im, "RGBA").save(os.path.join(folder, fn))
-                    tex_frames += 1
-                done[(t, p)] = True
+                    for r, rc in enumerate(model.recolors):
+                        im = rc.rgba(t, p)
+                        if im is None:
+                            continue
+                        rn = f"_{export.safe(rc.name)}" if multi else ""
+                        fn = f"{base}{rn}_texanim{ai:02d}_{mname}_{len(done):02d}.png"
+                        from PIL import Image
+                        Image.fromarray(im, "RGBA").save(os.path.join(folder, fn))
+                        tex_frames += 1
+                    done[(t, p)] = True
     ntris = sum(len(p.tris) for o in sc.objects for p in o["prims"])
     skipped = len(skipped_color) if "gltf" in args.formats or "glb" in args.formats else 0
     return dict(kind=item.kind, name=item.name, title=item.title, folder=os.path.relpath(folder, out),
@@ -405,6 +406,7 @@ def main(argv=None):
     cli.add_no_bones(ap, "texture and colour animations stay")
     cli.add_formats(ap)
     cli.add_no_anims(ap, "the models keep their skeleton (with --no-bones too: static meshes)")
+    cli.add_no_tex_anims(ap)
     ap.add_argument("--blender-safe", action="store_true",
                     help="leave out the material colour animations Blender's glTF importer (4.4, 5.0) fails on")
     cli.add_list(ap)

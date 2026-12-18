@@ -55,6 +55,7 @@ MphRead makes) works too.
 | `--raw-rest` | rest every model in its file's own pose (see "Skeletons and animations") |
 | `--blender-safe` | leave out the material colour animations that Blender's glTF importer fails on (see "Skeletons and animations") |
 | `--no-bones` | no skeletons: animated models are written frozen in their rest pose, without joints or node animations (their texture and colour animations stay) |
+| `--no-tex-anims` | no texture animations: none of the UV, colour and texture animations, no `_texanim` frame PNGs |
 | `--fps N` | play the animations at N frames per second (default: 30, the game's) |
 | `--no-anims` | no node animations: the models keep their skeleton, in its rest pose (with `--no-bones` too: static meshes); their texture and colour animations stay |
 | `--formats LIST` | what to write for each model, comma-separated: `gltf` (`.gltf` + `.bin`), `glb`, `dae`, `obj`, `blend` (made by Blender from the glTF, see `--blender`); `none` for the textures only. Default: `gltf` (`--format` is the same option) |
