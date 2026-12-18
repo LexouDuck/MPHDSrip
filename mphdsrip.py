@@ -406,7 +406,7 @@ def main(argv=None):
     ap.add_argument("--no-anim", action="store_true", help="no animations (static models)")
     ap.add_argument("--blender-safe", action="store_true",
                     help="leave out the material colour animations Blender's glTF importer (4.4, 5.0) fails on")
-    ap.add_argument("--list", action="store_true", help="list what would be ripped and stop")
+    cli.add_list(ap)
     cli.add_dump(ap, DUMPS)
     ap.add_argument("--debug", action="store_true", help="stop at the first error with a traceback")
     args = ap.parse_args(argv)
@@ -435,9 +435,11 @@ def main(argv=None):
                                            or fnmatch.fnmatch(it.folder.rsplit("/", 1)[-1].lower(), p.lower())
                                            for p in pats)]
     if args.list:
+        log = Log()
         for it in items:
-            have = "ok " if files.exists(it.model) else "-- "
-            print(f"{have}{it.kind:9s} {it.name:32s} {it.model}")
+            log.listed(f"{KIND_FOLDERS[it.kind]}/{it.folder}", it.model,
+                       "" if files.exists(it.model) else "(not in this game's files)")
+        log.listed_done()
         files.close()
         return
     os.makedirs(args.out, exist_ok=True)
