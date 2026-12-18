@@ -329,6 +329,7 @@ def rip(files, item, out, args, anim_table, rest_table=()):
     extras = dict(game="Metroid Prime Hunters (Nintendo DS)", model_file=item.model,
                   animation_files=[p for p in (item.anim, item.share) if p])
     rmodel, skipped_color = export.to_model(sc, base, extras, args.blender_safe)
+    cli.adjust(args, rmodel)
     written = riplib_export.write_textures(folder, rmodel)
     safe_model = None
     for r, rname in enumerate(sc.recolors):
@@ -348,6 +349,7 @@ def rip(files, item, out, args, anim_table, rest_table=()):
             # from a glTF without the colour animations Blender's importer fails on (--blender-safe)
             if safe_model is None:
                 safe_model, _ = export.to_model(sc, base, rmodel.extras, blender_safe=True)
+                cli.adjust(args, safe_model)
             args.blends.add(folder, safe_model, name=fbase, tex_anims=True, variant=r)
     # texture (flipbook) animation frames
     tex_frames = 0
@@ -401,6 +403,7 @@ def main(argv=None):
                     help="keep the game's orientation (models face -Z) instead of turning them to face +Z")
     ap.add_argument("--raw-rest", action="store_true",
                     help="keep the model files' own rest pose everywhere (see data/rest_pose.tsv)")
+    cli.add_fps(ap, "30, the game's")
     cli.add_formats(ap)
     ap.add_argument("--no-anim", action="store_true", help="no animations (static models)")
     ap.add_argument("--blender-safe", action="store_true",
