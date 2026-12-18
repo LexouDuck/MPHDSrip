@@ -404,6 +404,7 @@ def main(argv=None):
     ap.add_argument("--raw-rest", action="store_true",
                     help="keep the model files' own rest pose everywhere (see data/rest_pose.tsv)")
     cli.add_fps(ap, "30, the game's")
+    cli.add_no_bones(ap, "texture and colour animations stay")
     cli.add_formats(ap)
     ap.add_argument("--no-anim", action="store_true", help="no animations (static models)")
     ap.add_argument("--blender-safe", action="store_true",
