@@ -56,7 +56,7 @@ MphRead makes) works too.
 | `--blender-safe` | leave out the material colour animations that Blender's glTF importer fails on (see "Skeletons and animations") |
 | `--no-bones` | no skeletons: animated models are written frozen in their rest pose, without joints or node animations (their texture and colour animations stay) |
 | `--fps N` | play the animations at N frames per second (default: 30, the game's) |
-| `--no-anim` | no animations (and no skeletons: every model is written as a static mesh) |
+| `--no-anims` | no node animations: the models keep their skeleton, in its rest pose (with `--no-bones` too: static meshes); their texture and colour animations stay |
 | `--formats LIST` | what to write for each model, comma-separated: `gltf` (`.gltf` + `.bin`), `glb`, `dae`, `obj`, `blend` (made by Blender from the glTF, see `--blender`); `none` for the textures only. Default: `gltf` (`--format` is the same option) |
 | `--blender PATH` | the Blender program that makes the `.blend` files of `--formats blend` (default: `$BLENDER`, `blender` on the PATH, or the usual install folders) |
 | `--tmp DIR` | folder for temporary files (Blender's job lists; default: the system's temporary folder) |
