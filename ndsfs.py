@@ -1,6 +1,6 @@
 """
 Read-only access to Metroid Prime Hunters' files, from any of:
-  - the .nds ROM itself (its file name table and file allocation table are read directly)
+  - the .nds ROM itself (its file name table and file allocation table, read by riplib.ndsrom)
   - a folder of files extracted from the ROM (any tool: ndstool, Tinke, DSLazy, NitroExplorer...)
   - a .zip of such a folder
 
@@ -15,6 +15,8 @@ demand. Archives that were already unpacked (MphRead's own "_archives" folder) w
 import os
 import struct
 import zipfile
+
+from riplib import ndsrom
 
 
 class FileNotInGame(FileNotFoundError):
@@ -93,6 +95,9 @@ class _Source:
     def read(self, key):
         raise NotImplementedError
 
+    def close(self):
+        pass
+
 
 class DirSource(_Source):
     def __init__(self, root):
@@ -122,58 +127,37 @@ class ZipSource(_Source):
 
 
 class NdsSource(_Source):
-    def __init__(self, path):
+    """The ROM itself, read through riplib.ndsrom."""
+
+    def __init__(self, path, tmpdir=None, log=print):
         super().__init__()
+        self.rom = ndsrom.open_image(path, tmpdir, log)
         self.path = path
-        with open(path, "rb") as f:
-            head = f.read(0x200)
-            self.game_code = head[0x0C:0x10].decode("ascii", "replace")
-            self.title = head[0:12].split(b"\0")[0].decode("ascii", "replace")
-            fnt_off, fnt_size, fat_off, fat_size = struct.unpack_from("<IIII", head, 0x40)
-            f.seek(fnt_off)
-            fnt = f.read(fnt_size)
-            f.seek(fat_off)
-            fat = f.read(fat_size)
-        self.fat = [struct.unpack_from("<II", fat, i) for i in range(0, len(fat) - 7, 8)]
-
-        def walk(dir_id, prefix):
-            sub_off, first_id, _ = struct.unpack_from("<IHH", fnt, (dir_id & 0xFFF) * 8)
-            pos, file_id = sub_off, first_id
-            while True:
-                t = fnt[pos]
-                pos += 1
-                if t == 0:
-                    break
-                name = fnt[pos:pos + (t & 0x7F)].decode("ascii", "replace")
-                pos += t & 0x7F
-                if t & 0x80:
-                    sub_id = struct.unpack_from("<H", fnt, pos)[0]
-                    pos += 2
-                    walk(sub_id, prefix + name + "/")
-                else:
-                    rel = prefix + name
-                    self.index[rel.lower()] = (rel, file_id)
-                    file_id += 1
-
-        walk(0xF000, "")
+        self.game_code = self.rom.game_code
+        self.title = self.rom.title
+        for rel, file_id in self.rom.ids.items():
+            self.index[rel.lower()] = (rel, file_id)
 
     def read(self, key):
-        start, end = self.fat[key]
-        with open(self.path, "rb") as f:
-            f.seek(start)
-            return f.read(end - start)
+        return self.rom.read_id(key)
+
+    def close(self):
+        self.rom.close()
 
 
 # --------------------------------------------------------------------------- game file system
 
 class GameFiles:
-    def __init__(self, path):
+    def __init__(self, path, tmpdir=None, log=print):
         if os.path.isdir(path):
             src = DirSource(path)
         elif zipfile.is_zipfile(path):
             src = ZipSource(path)
         else:
-            src = NdsSource(path)
+            try:
+                src = NdsSource(path, tmpdir, log)
+            except (OSError, ndsrom.RomError) as e:
+                raise SystemExit(f"error: {e}")
         self.src = src
         self.description = path
         # the game's root is the folder holding "models/" (extracted folders often have it under
@@ -255,8 +239,17 @@ class GameFiles:
                     have.add(p.lower())
         return out
 
+    def close(self):
+        self.src.close()
+
     def _arc_low_path(self, stem):
         for low, key in self.files.items():
             if key == self.arc_files.get(stem) and low.endswith(".arc"):
                 return low
         return stem
+
+
+def open_game(path, tmpdir=None, log=print):
+    """The game's files from the .nds ROM (through riplib.ndsrom), a folder of files extracted
+    from it, or a .zip of them."""
+    return GameFiles(path, tmpdir, log)

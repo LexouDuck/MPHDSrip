@@ -41,7 +41,8 @@ python mphdsrip.py rom.nds -o out --only Samus_lod0,Kanden*  # some models only 
 python mphdsrip.py rom.nds --list                          # list what would be ripped
 ```
 
-The input can be the `.nds` ROM itself (its file system is read directly) or the files
+The input can be the `.nds` ROM itself (its file system is read directly, by `riplib/ndsrom.py`;
+`riplib/` is the code every *rip script shares, the same files in each) or the files
 extracted from it with any tool (ndstool, Tinke, DSLazy...), as a folder or a zip: the folder
 holding `models/` and `archives/` is found automatically. The `.arc` archives (rooms, the
 hunters, shared effects) are unpacked in memory; an already unpacked `_archives` folder (as

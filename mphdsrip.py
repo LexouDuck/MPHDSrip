@@ -402,7 +402,7 @@ def main(argv=None):
     ap.add_argument("--debug", action="store_true", help="stop at the first error with a traceback")
     args = ap.parse_args(argv)
 
-    files = ndsfs.GameFiles(args.input)
+    files = ndsfs.open_game(args.input)
     if files.game_code and not files.game_code.startswith(("AMH", "A76")):
         print(f"warning: game code {files.game_code} is not Metroid Prime Hunters", file=sys.stderr)
     kinds = {k.strip() for k in args.kinds.split(",") if k.strip()}
@@ -417,6 +417,7 @@ def main(argv=None):
         for it in items:
             have = "ok " if files.exists(it.model) else "-- "
             print(f"{have}{it.kind:9s} {it.name:32s} {it.model}")
+        files.close()
         return
     os.makedirs(args.out, exist_ok=True)
     anim_table = load_anim_names()
@@ -455,6 +456,7 @@ def main(argv=None):
           f"{len(failed)} failed")
     for it, e in failed:
         print(f"  failed: {it.name}: {e}")
+    files.close()
 
 
 if __name__ == "__main__":
