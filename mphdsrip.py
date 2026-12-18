@@ -336,10 +336,10 @@ def rip(files, item, out, args, anim_table, rest_table=()):
         comment = f"{item.title} ({rname}) - Metroid Prime Hunters (DS), ripped with mphdsrip"
         rmodel.extras = dict(extras, recolor=rname)
         if "gltf" in args.formats:
-            riplib_export.write_gltf(folder, rmodel, tex_anims=True, variant=r, name=fbase, bin_name=base + ".bin",
+            riplib_export.write_gltf(folder, rmodel, tex_anims=args.gltf_tex_anims, variant=r, name=fbase, bin_name=base + ".bin",
                                      indent=1)
         if "glb" in args.formats:
-            riplib_export.write_glb(folder, rmodel, tex_anims=True, variant=r, name=fbase)
+            riplib_export.write_glb(folder, rmodel, tex_anims=args.gltf_tex_anims, variant=r, name=fbase)
         if "dae" in args.formats:
             riplib_export.write_dae(folder, rmodel, variant=r, name=fbase)
         if "obj" in args.formats:
@@ -372,7 +372,7 @@ def rip(files, item, out, args, anim_table, rest_table=()):
                         tex_frames += 1
                     done[(t, p)] = True
     ntris = sum(len(p.tris) for o in sc.objects for p in o["prims"])
-    skipped = len(skipped_color) if "gltf" in args.formats or "glb" in args.formats else 0
+    skipped = len(skipped_color) if args.gltf_tex_anims and ("gltf" in args.formats or "glb" in args.formats) else 0
     return dict(kind=item.kind, name=item.name, title=item.title, folder=os.path.relpath(folder, out),
                 mode="skinned" if sc.skinned else "static", objects=len(sc.objects), triangles=ntris,
                 materials=len(sc.materials_used), textures=len(written), recolors=",".join(sc.recolors),
@@ -407,8 +407,10 @@ def main(argv=None):
     cli.add_formats(ap)
     cli.add_no_anims(ap, "the models keep their skeleton (with --no-bones too: static meshes)")
     cli.add_no_tex_anims(ap)
+    cli.add_gltf_tex_anims(ap, "here: the materials' UV, colour and texture animations")
     ap.add_argument("--blender-safe", action="store_true",
-                    help="leave out the material colour animations Blender's glTF importer (4.4, 5.0) fails on")
+                    help="with --gltf-tex-anims: leave out the material colour animations Blender's glTF "
+                         "importer (4.4, 5.0) fails on")
     cli.add_list(ap)
     cli.add_verbose(ap)
     cli.add_blender(ap)

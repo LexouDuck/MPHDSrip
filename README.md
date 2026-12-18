@@ -53,7 +53,8 @@ MphRead makes) works too.
 | `--room-nodes game\|all` | rooms: only the parts the game shows in that room (default), or every part, layer-specific ones included |
 | `--game-axes` | keep the game's orientation, where models face -Z (by default they are turned round to face +Z, see below) |
 | `--raw-rest` | rest every model in its file's own pose (see "Skeletons and animations") |
-| `--blender-safe` | leave out the material colour animations that Blender's glTF importer fails on (see "Skeletons and animations") |
+| `--gltf-tex-anims` | put the material animations (texture scrolling, colour pulses...) in the `.gltf` / `.glb` too (see "Skeletons and animations") |
+| `--blender-safe` | with `--gltf-tex-anims`: leave out the material colour animations that Blender's glTF importer fails on (see "Skeletons and animations") |
 | `--no-bones` | no skeletons: animated models are written frozen in their rest pose, without joints or node animations (their texture and colour animations stay) |
 | `--no-tex-anims` | no texture animations: none of the UV, colour and texture animations, no `_texanim` frame PNGs |
 | `--fps N` | play the animations at N frames per second (default: 30, the game's) |
@@ -156,19 +157,20 @@ Models without node animations are written as static meshes in their rest pose, 
 per part, without a skeleton. Rooms are static except for their animated parts.
 
 An animation in MPH also drives the materials: texture scrolling, rotation and scaling (lava,
-water, screens, beams: 130-odd models and rooms) and colour/transparency pulses. In the glTF
-these are part of the same clip, through the `KHR_texture_transform` and
-`KHR_animation_pointer` extensions: Blender 4.4+ imports them (the material's mapping and
-colour are animated by the clip's action), as do the Babylon.js sandbox and three.js-based
-viewers. Programs that don't know the extensions just show the material at rest.
+water, screens, beams: 130-odd models and rooms) and colour/transparency pulses. They are in
+the `.blend`, and in the glTF with `--gltf-tex-anims`, as part of the same clip, through the
+`KHR_texture_transform` and `KHR_animation_pointer` extensions: Blender 4.4+ imports them
+(the material's mapping and colour are animated by the clip's action), as do the Babylon.js
+sandbox and three.js-based viewers. Programs that don't know the extensions just show the
+material at rest.
 
 A model whose only animations are material ones gets clips without a skeleton.
 
 **Blender caveat:** Blender's glTF importer (4.4 and 5.0) has a bug that makes it fail on a
 colour animation of an opaque material (or of a lit textured one), and then import nothing
 at all; 30 models have such animations. The files are valid (the Khronos validator
-accepts them, other viewers play them). To open those models in Blender, rip with
-`--blender-safe`, which leaves these animations out; the manifest's `color_anims_skipped`
+accepts them, other viewers play them). To open those models' `--gltf-tex-anims` glTFs in
+Blender, add `--blender-safe`, which leaves these animations out; the manifest's `color_anims_skipped`
 column then counts what was left out per model.
 
 COLLADA can't describe material animations, so the DAE has the node animations only. The OBJ
