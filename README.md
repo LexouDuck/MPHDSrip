@@ -6,9 +6,11 @@ one per model, each containing
 | file | contents |
 |---|---|
 | `<name>.gltf` + `<name>.bin` | glTF 2.0: one object per model part (node), materials, vertex colours; animated models also get their skeleton (the model's nodes); every animation is a named clip, scrolling textures and colour/transparency changes included |
-| `<name>.dae` | COLLADA 1.4.1, same content (animations one after another on one timeline, with `<animation_clip>` ranges) |
-| `<name>.obj` / `.mtl` | Wavefront OBJ, one object per part, in the rest pose |
-| `<name>_texNN_palPP.png` | textures (texture NN shown with palette PP), shared by all three formats |
+| `<name>.glb` | with `--formats glb`: the same in one binary glTF file |
+| `<name>.dae` | with `--formats dae`: COLLADA 1.4.1, same content (animations one after another on one timeline, with `<animation_clip>` ranges) |
+| `<name>.obj` / `.mtl` | with `--formats obj`: Wavefront OBJ, one object per part, in the rest pose |
+| `<name>.blend` | with `--formats blend`: the glTF imported into Blender, saved (needs Blender: on the PATH, or through `BLENDER`; made without the colour animations Blender's importer fails on, as with `--blender-safe`) |
+| `<name>_texNN_palPP.png` | textures (texture NN shown with palette PP), shared by all the formats |
 
 with `--preview`, also
 
@@ -23,7 +25,8 @@ None of the formats contain their textures (`preview.glb` aside): they reference
 The Models Resource wants textures as separate files. Keep the PNGs next to the models when
 moving them.
 
-No GUI and no Blender needed: plain Python 3.9+ with `numpy` and `Pillow`.
+No GUI and no Blender needed (except for `.blend` files): plain Python 3.9+ with `numpy` and
+`Pillow`.
 
 ## Install
 
@@ -59,7 +62,7 @@ MphRead makes) works too.
 | `--raw-rest` | rest every model in its file's own pose (see "Skeletons and animations") |
 | `--blender-safe` | leave out the material colour animations that Blender's glTF importer fails on (see "Skeletons and animations") |
 | `--no-anim` | no animations (and no skeletons: every model is written as a static mesh) |
-| `--no-gltf`, `--no-dae`, `--no-obj` | skip those formats |
+| `--formats LIST` | what to write for each model, comma-separated: `gltf` (`.gltf` + `.bin`), `glb`, `dae`, `obj`, `blend` (made by Blender from the glTF; Blender is found on the PATH or through `BLENDER`); `none` for the textures only. Default: `gltf` (`--format` is the same option) |
 | `--debug` | stop at the first error with a traceback |
 | `--dump files` | instead of ripping, write the ROM's files to `<out>/_dump/files/` (the `.arc` archives unpacked into `_archives/<name>/`, as MphRead does; mphdsrip reads that folder like the ROM) and stop |
 

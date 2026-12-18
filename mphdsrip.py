@@ -21,6 +21,7 @@ import mphmodel as M
 import ndsfs
 from riplib import export as riplib_export
 from riplib import cli
+from riplib.blend import BlendJobs
 from riplib.log import Log
 from scene import build_scene, texture_animation_frames
 
@@ -330,17 +331,25 @@ def rip(files, item, out, args, anim_table, rest_table=()):
                   animation_files=[p for p in (item.anim, item.share) if p])
     rmodel, skipped_color = export.to_model(sc, base, extras, args.blender_safe)
     written = riplib_export.write_textures(folder, rmodel)
+    safe_model = None
     for r, rname in enumerate(sc.recolors):
         fbase = f"{base}_{export.safe(rname)}" if multi else base
         comment = f"{item.title} ({rname}) - Metroid Prime Hunters (DS), ripped with mphdsrip"
         rmodel.extras = dict(extras, recolor=rname)
-        if not args.no_gltf:
+        if "gltf" in args.formats:
             riplib_export.write_gltf(folder, rmodel, tex_anims=True, variant=r, name=fbase, bin_name=base + ".bin",
                                      indent=1)
-        if not args.no_dae:
+        if "glb" in args.formats:
+            riplib_export.write_glb(folder, rmodel, tex_anims=True, variant=r, name=fbase)
+        if "dae" in args.formats:
             riplib_export.write_dae(folder, rmodel, variant=r, name=fbase)
-        if not args.no_obj:
+        if "obj" in args.formats:
             riplib_export.write_obj(folder, rmodel, variant=r, name=fbase, comment=comment)
+        if "blend" in args.formats:
+            # from a glTF without the colour animations Blender's importer fails on (--blender-safe)
+            if safe_model is None:
+                safe_model, _ = export.to_model(sc, base, rmodel.extras, blender_safe=True)
+            args.blends.add(folder, safe_model, name=fbase, tex_anims=True, variant=r)
     if args.preview:
         still, _ = export.to_model(sc, base, still=True)
         riplib_export.write_glb(folder, still, embed_textures=True, name="preview")
@@ -366,7 +375,7 @@ def rip(files, item, out, args, anim_table, rest_table=()):
                         tex_frames += 1
                     done[(t, p)] = True
     ntris = sum(len(p.tris) for o in sc.objects for p in o["prims"])
-    skipped = len(skipped_color) if not args.no_gltf else 0
+    skipped = len(skipped_color) if "gltf" in args.formats or "glb" in args.formats else 0
     return dict(kind=item.kind, name=item.name, title=item.title, folder=os.path.relpath(folder, out),
                 mode="skinned" if sc.skinned else "static", objects=len(sc.objects), triangles=ntris,
                 materials=len(sc.materials_used), textures=len(written), recolors=",".join(sc.recolors),
@@ -399,9 +408,7 @@ def main(argv=None):
     ap.add_argument("--preview", action="store_true",
                     help="also write preview.glb in each folder: the model at rest, textures embedded, no animations "
                          "(for The Models Resource's 3D preview)")
-    ap.add_argument("--no-gltf", action="store_true")
-    ap.add_argument("--no-dae", action="store_true")
-    ap.add_argument("--no-obj", action="store_true")
+    cli.add_formats(ap)
     ap.add_argument("--no-anim", action="store_true", help="no animations (static models)")
     ap.add_argument("--blender-safe", action="store_true",
                     help="leave out the material colour animations Blender's glTF importer (4.4, 5.0) fails on")
@@ -409,6 +416,7 @@ def main(argv=None):
     cli.add_dump(ap, DUMPS)
     ap.add_argument("--debug", action="store_true", help="stop at the first error with a traceback")
     args = ap.parse_args(argv)
+    args.formats = cli.formats(args)
 
     files = ndsfs.open_game(args.input)
     if cli.dump_kinds(args, DUMPS):
@@ -440,6 +448,7 @@ def main(argv=None):
         return
     os.makedirs(args.out, exist_ok=True)
     log = Log()
+    args.blends = BlendJobs(log=log.info)
     anim_table = load_anim_names()
     rest_table = load_rest_poses()
     rows, missing, failed = [], [], []
@@ -470,6 +479,7 @@ def main(argv=None):
         f.write("\t".join(cols) + "\n")
         for r in rows:
             f.write("\t".join(str(r[c]) for c in cols) + "\n")
+    log.warnings += args.blends.run()
     if missing:
         log.info(f"{len(missing)} models of the list are not in this game's files")
     log.done(args.out)
