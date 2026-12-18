@@ -350,9 +350,6 @@ def rip(files, item, out, args, anim_table, rest_table=()):
             if safe_model is None:
                 safe_model, _ = export.to_model(sc, base, rmodel.extras, blender_safe=True)
             args.blends.add(folder, safe_model, name=fbase, tex_anims=True, variant=r)
-    if args.preview:
-        still, _ = export.to_model(sc, base, still=True)
-        riplib_export.write_glb(folder, still, embed_textures=True, name="preview")
     # texture (flipbook) animation frames
     tex_frames = 0
     if not args.no_anim:
@@ -405,9 +402,6 @@ def main(argv=None):
                     help="keep the game's orientation (models face -Z) instead of turning them to face +Z")
     ap.add_argument("--raw-rest", action="store_true",
                     help="keep the model files' own rest pose everywhere (see data/rest_pose.tsv)")
-    ap.add_argument("--preview", action="store_true",
-                    help="also write preview.glb in each folder: the model at rest, textures embedded, no animations "
-                         "(for The Models Resource's 3D preview)")
     cli.add_formats(ap)
     ap.add_argument("--no-anim", action="store_true", help="no animations (static models)")
     ap.add_argument("--blender-safe", action="store_true",

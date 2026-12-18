@@ -57,10 +57,9 @@ def _images(sc, base):
     return out
 
 
-def to_model(sc, base, extras=None, blender_safe=False, still=False):
+def to_model(sc, base, extras=None, blender_safe=False):
     """The riplib model of a scene; recolors are its variants (variant r = sc.recolors[r]).
-    still: no skeleton and no animations (the model at rest). Returns (model, set of the
-    materials whose colour animations blender_safe left out)."""
+    Returns (model, set of the materials whose colour animations blender_safe left out)."""
     m = rm.Model(sc.name, source="Metroid Prime Hunters (DS)", generator=GENERATOR, extras=extras)
     m.variants = list(sc.recolors)
     images = _images(sc, base)
@@ -78,7 +77,7 @@ def to_model(sc, base, extras=None, blender_safe=False, still=False):
             extras=dict({"environment_mapped": True} if smat["env_map"] else {},
                         **({"lit_in_game": True} if smat.get("lit_in_game") else {}))))
     skin = None
-    if sc.skinned and not still:
+    if sc.skinned:
         skin = m.add_skeleton([j["name"] for j in sc.joints], [j["parent"] for j in sc.joints],
                               [j["t"] for j in sc.joints], [np.asarray(j["q"])[[1, 2, 3, 0]] for j in sc.joints],
                               [j["s"] for j in sc.joints], name=f"{sc.name}_skeleton",
@@ -95,7 +94,7 @@ def to_model(sc, base, extras=None, blender_safe=False, still=False):
         m.add_mesh(rm.Mesh(obj["name"], prims), skin=skin,
                    extras=None if obj["enabled"] else dict(hidden_in_game=True))
     skipped = set()
-    for a in [] if still else sc.animations:
+    for a in sc.animations:
         F = a["frames"]
         hold = lambda arr: np.concatenate([arr, arr[-1:]], 0)   # noqa: E731
         chans = []
