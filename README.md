@@ -48,24 +48,24 @@ MphRead makes) works too.
 
 | option | effect |
 |---|---|
+| `--list` | list what would be ripped (folder, model file; the models whose file the game lacks are marked), write nothing and stop |
+| `--dump files` | instead of ripping, write the ROM's files to `<out>/_dump/files/` (the `.arc` archives unpacked into `_archives/<name>/`, as MphRead does; mphdsrip reads that folder like the ROM) and stop |
+| `--formats LIST` | what to write for each model, comma-separated: `gltf` (`.gltf` + `.bin`), `glb`, `dae`, `obj`, `blend` (made by Blender from the glTF, see `--blender`); `none` for the textures only. Default: `gltf` (`--format` is the same option) |
+| `--fps N` | play the animations at N frames per second (default: 30, the game's) |
+| `--no-bones` | no skeletons: animated models are written frozen in their rest pose, without joints or node animations (their texture and colour animations stay) |
+| `--no-anims` | no node animations: the models keep their skeleton, in its rest pose (with `--no-bones` too: static meshes); their texture and colour animations stay |
+| `--no-tex-anims` | no texture animations: none of the UV, colour and texture animations, no `_texanim` frame PNGs |
+| `--gltf-tex-anims` | put the material animations (texture scrolling, colour pulses...) in the `.gltf` / `.glb` too (see "Skeletons and animations") |
+| `--blender PATH` | the Blender program that makes the `.blend` files of `--formats blend` (default: `$BLENDER`, `blender` on the PATH, or the usual install folders) |
+| `--tmp DIR` | folder for temporary files (Blender's job lists; default: the system's temporary folder) |
+| `-v`, `--verbose` | print more: what is being done, details, and a traceback for each model that fails |
 | `--only LIST` | only these model / room names or output folder names (comma-separated, `*` and `?` allowed) |
 | `--kinds LIST` | what to rip: `model`, `room`, `interface` (menu and HUD models), `map` (the area maps), `cockpit` (the landing sites seen from the cockpit), `unlisted` (model files the game data doesn't name, see below). Default `model,room,map,cockpit,unlisted` |
 | `--room-nodes game\|all` | rooms: only the parts the game shows in that room (default), or every part, layer-specific ones included |
 | `--game-axes` | keep the game's orientation, where models face -Z (by default they are turned round to face +Z, see below) |
 | `--raw-rest` | rest every model in its file's own pose (see "Skeletons and animations") |
-| `--gltf-tex-anims` | put the material animations (texture scrolling, colour pulses...) in the `.gltf` / `.glb` too (see "Skeletons and animations") |
 | `--blender-safe` | with `--gltf-tex-anims`: leave out the material colour animations that Blender's glTF importer fails on (see "Skeletons and animations") |
-| `--no-bones` | no skeletons: animated models are written frozen in their rest pose, without joints or node animations (their texture and colour animations stay) |
-| `--no-tex-anims` | no texture animations: none of the UV, colour and texture animations, no `_texanim` frame PNGs |
-| `--fps N` | play the animations at N frames per second (default: 30, the game's) |
-| `--no-anims` | no node animations: the models keep their skeleton, in its rest pose (with `--no-bones` too: static meshes); their texture and colour animations stay |
-| `--formats LIST` | what to write for each model, comma-separated: `gltf` (`.gltf` + `.bin`), `glb`, `dae`, `obj`, `blend` (made by Blender from the glTF, see `--blender`); `none` for the textures only. Default: `gltf` (`--format` is the same option) |
-| `--blender PATH` | the Blender program that makes the `.blend` files of `--formats blend` (default: `$BLENDER`, `blender` on the PATH, or the usual install folders) |
-| `--tmp DIR` | folder for temporary files (Blender's job lists; default: the system's temporary folder) |
 | `--debug` | stop at the first error with a traceback |
-| `-v`, `--verbose` | print more: what is being done, details, and a traceback for each model that fails |
-| `--dump files` | instead of ripping, write the ROM's files to `<out>/_dump/files/` (the `.arc` archives unpacked into `_archives/<name>/`, as MphRead does; mphdsrip reads that folder like the ROM) and stop |
-| `--list` | list what would be ripped (folder, model file; the models whose file the game lacks are marked), write nothing and stop |
 
 ## Output layout
 

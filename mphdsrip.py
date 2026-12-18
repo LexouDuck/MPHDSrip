@@ -417,6 +417,7 @@ def main(argv=None):
     cli.add_tmp(ap, "Blender's job lists")
     cli.add_dump(ap, DUMPS)
     ap.add_argument("--debug", action="store_true", help="stop at the first error with a traceback")
+    cli.sort_help(ap, "mphdsrip")
     args = ap.parse_args(argv)
     args.formats = cli.formats(args)
 
