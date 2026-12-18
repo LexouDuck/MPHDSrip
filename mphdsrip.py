@@ -14,13 +14,13 @@ import fnmatch
 import os
 import re
 import sys
-import time
 import traceback
 
 import export
 import mphmodel as M
 import ndsfs
 from riplib import export as riplib_export
+from riplib.log import Log
 from scene import build_scene, texture_animation_frames
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -374,7 +374,7 @@ def rip(files, item, out, args, anim_table, rest_table=()):
                            (anim_names_for(anim_table, item.name) or {}).get(sc.rest_anim, f"anim_{sc.rest_anim:02d}")),
                 billboards=sum(1 for j in sc.joints if j["billboard"]) if sc.joints else 0,
                 env_mapped=sum(1 for mi in sc.materials_used if sc.materials[mi]["env_map"]),
-                model_file=item.model, warnings=" | ".join(sc.warnings))
+                model_file=item.model, warnings=" | ".join(sc.warnings), stats=rmodel.stats())
 
 
 def main(argv=None):
@@ -422,10 +422,10 @@ def main(argv=None):
         files.close()
         return
     os.makedirs(args.out, exist_ok=True)
+    log = Log()
     anim_table = load_anim_names()
     rest_table = load_rest_poses()
     rows, missing, failed = [], [], []
-    t0 = time.time()
     for i, it in enumerate(items):
         if not files.exists(it.model):
             missing.append(it)
@@ -434,30 +434,28 @@ def main(argv=None):
             res = rip(files, it, args.out, args, anim_table, rest_table)
         except ndsfs.FileNotInGame as e:
             missing.append(it)
-            print(f"[{i + 1}/{len(items)}] {it.name}: missing file {e}", file=sys.stderr)
+            log.warn(f"{it.name}: missing file {e}")
             continue
         except Exception as e:     # noqa: BLE001
             if args.debug:
                 raise
             failed.append((it, e))
-            print(f"[{i + 1}/{len(items)}] {it.name}: FAILED {type(e).__name__}: {e}", file=sys.stderr)
+            log.fail(it.name, e)
             traceback.print_exc(limit=3)
             continue
         if res is None:
             continue
         rows.append(res)
-        print(f"[{i + 1}/{len(items)}] {res['folder']}: {res['triangles']} tris, {res['textures']} textures, "
-              f"{res['animations']} anims")
+        log.model(res["folder"].replace(os.sep, "/"), it.model, res["stats"], res["warnings"])
     cols = ["kind", "name", "title", "folder", "mode", "rest_pose", "objects", "triangles", "materials", "textures", "recolors",
             "animations", "texture_anim_frames", "color_anims_skipped", "billboards", "env_mapped", "model_file", "warnings"]
     with open(os.path.join(args.out, "manifest.tsv"), "w", encoding="utf-8", newline="\n") as f:
         f.write("\t".join(cols) + "\n")
         for r in rows:
             f.write("\t".join(str(r[c]) for c in cols) + "\n")
-    print(f"{len(rows)} models in {time.time() - t0:.0f} s; {len(missing)} not in this game's files, "
-          f"{len(failed)} failed")
-    for it, e in failed:
-        print(f"  failed: {it.name}: {e}")
+    if missing:
+        log.info(f"{len(missing)} models of the list are not in this game's files")
+    log.done(args.out)
     files.close()
 
 
