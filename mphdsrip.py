@@ -407,6 +407,7 @@ def main(argv=None):
                     help="leave out the material colour animations Blender's glTF importer (4.4, 5.0) fails on")
     cli.add_list(ap)
     cli.add_verbose(ap)
+    cli.add_blender(ap)
     cli.add_dump(ap, DUMPS)
     ap.add_argument("--debug", action="store_true", help="stop at the first error with a traceback")
     args = ap.parse_args(argv)
@@ -444,7 +445,7 @@ def main(argv=None):
         return
     os.makedirs(args.out, exist_ok=True)
     log = Log(verbose=args.verbose)
-    args.blends = BlendJobs(log=log.info)
+    args.blends = BlendJobs(args.blender, log=log.info)
     anim_table = load_anim_names()
     rest_table = load_rest_poses()
     rows, missing, failed = [], [], []
