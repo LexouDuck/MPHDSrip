@@ -61,6 +61,7 @@ MphRead makes) works too.
 | `--no-anim` | no animations (and no skeletons: every model is written as a static mesh) |
 | `--no-gltf`, `--no-dae`, `--no-obj` | skip those formats |
 | `--debug` | stop at the first error with a traceback |
+| `--dump files` | instead of ripping, write the ROM's files to `<out>/_dump/files/` (the `.arc` archives unpacked into `_archives/<name>/`, as MphRead does; mphdsrip reads that folder like the ROM) and stop |
 
 ## Output layout
 

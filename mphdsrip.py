@@ -20,6 +20,7 @@ import export
 import mphmodel as M
 import ndsfs
 from riplib import export as riplib_export
+from riplib import cli
 from riplib.log import Log
 from scene import build_scene, texture_animation_frames
 
@@ -377,6 +378,10 @@ def rip(files, item, out, args, anim_table, rest_table=()):
                 model_file=item.model, warnings=" | ".join(sc.warnings), stats=rmodel.stats())
 
 
+DUMPS = {"files": "the ROM's files, the .arc archives unpacked into _archives/<name>/ as MphRead does; "
+         "mphdsrip reads that folder like the ROM"}
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("input", help=".nds ROM, folder of extracted ROM files, or .zip of them")
@@ -401,10 +406,22 @@ def main(argv=None):
     ap.add_argument("--blender-safe", action="store_true",
                     help="leave out the material colour animations Blender's glTF importer (4.4, 5.0) fails on")
     ap.add_argument("--list", action="store_true", help="list what would be ripped and stop")
+    cli.add_dump(ap, DUMPS)
     ap.add_argument("--debug", action="store_true", help="stop at the first error with a traceback")
     args = ap.parse_args(argv)
 
     files = ndsfs.open_game(args.input)
+    if cli.dump_kinds(args, DUMPS):
+        dest = cli.dump_folder(args.out, "files")
+        paths = files.all_paths()
+        for p in paths:
+            target = os.path.join(dest, *p.split("/"))
+            os.makedirs(os.path.dirname(target), exist_ok=True)
+            with open(target, "wb") as f:
+                f.write(files.read(p))
+        print(f"{len(paths)} files written to {dest}")
+        files.close()
+        return
     if files.game_code and not files.game_code.startswith(("AMH", "A76")):
         print(f"warning: game code {files.game_code} is not Metroid Prime Hunters", file=sys.stderr)
     kinds = {k.strip() for k in args.kinds.split(",") if k.strip()}
