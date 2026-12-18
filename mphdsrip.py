@@ -20,6 +20,7 @@ import traceback
 import export
 import mphmodel as M
 import ndsfs
+from riplib import export as riplib_export
 from scene import build_scene, texture_animation_frames
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -323,24 +324,25 @@ def rip(files, item, out, args, anim_table, rest_table=()):
     folder = os.path.join(out, KIND_FOLDERS[item.kind], item.folder)
     os.makedirs(folder, exist_ok=True)
     base = export.safe(item.name)
-    texset = export.TextureSet(folder, base, sc)
     multi = len(sc.recolors) > 1
-    geo = export.GltfGeometry(sc, args.blender_safe) if not args.no_gltf else None
-    if geo:
-        export.write_bin(folder, base + ".bin", geo)
     extras = dict(game="Metroid Prime Hunters (Nintendo DS)", model_file=item.model,
                   animation_files=[p for p in (item.anim, item.share) if p])
+    rmodel, skipped_color = export.to_model(sc, base, extras, args.blender_safe)
+    written = riplib_export.write_textures(folder, rmodel)
     for r, rname in enumerate(sc.recolors):
         fbase = f"{base}_{export.safe(rname)}" if multi else base
         comment = f"{item.title} ({rname}) - Metroid Prime Hunters (DS), ripped with mphdsrip"
-        if geo:
-            export.write_gltf(folder, fbase, base + ".bin", geo, sc, r, texset, dict(extras, recolor=rname))
+        rmodel.extras = dict(extras, recolor=rname)
+        if not args.no_gltf:
+            riplib_export.write_gltf(folder, rmodel, tex_anims=True, variant=r, name=fbase, bin_name=base + ".bin",
+                                     indent=1)
         if not args.no_dae:
-            export.write_dae(folder, fbase, sc, r, texset)
+            riplib_export.write_dae(folder, rmodel, variant=r, name=fbase)
         if not args.no_obj:
-            export.write_obj(folder, fbase, sc, r, texset, comment)
+            riplib_export.write_obj(folder, rmodel, variant=r, name=fbase, comment=comment)
     if args.preview:
-        export.write_preview_glb(os.path.join(folder, "preview.glb"), sc, texset)
+        still, _ = export.to_model(sc, base, still=True)
+        riplib_export.write_glb(folder, still, embed_textures=True, name="preview")
     # texture (flipbook) animation frames
     tex_frames = 0
     if not args.no_anim:
@@ -363,10 +365,10 @@ def rip(files, item, out, args, anim_table, rest_table=()):
                         tex_frames += 1
                     done[(t, p)] = True
     ntris = sum(len(p.tris) for o in sc.objects for p in o["prims"])
-    skipped = len(geo.skipped_color) if geo else 0
+    skipped = len(skipped_color) if not args.no_gltf else 0
     return dict(kind=item.kind, name=item.name, title=item.title, folder=os.path.relpath(folder, out),
                 mode="skinned" if sc.skinned else "static", objects=len(sc.objects), triangles=ntris,
-                materials=len(sc.materials_used), textures=len(texset.written), recolors=",".join(sc.recolors),
+                materials=len(sc.materials_used), textures=len(written), recolors=",".join(sc.recolors),
                 animations=len(sc.animations), texture_anim_frames=tex_frames, color_anims_skipped=skipped,
                 rest_pose=("" if sc.rest_anim is None else
                            (anim_names_for(anim_table, item.name) or {}).get(sc.rest_anim, f"anim_{sc.rest_anim:02d}")),
