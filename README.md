@@ -57,6 +57,7 @@ MphRead makes) works too.
 | `--no-anim` | no animations (and no skeletons: every model is written as a static mesh) |
 | `--formats LIST` | what to write for each model, comma-separated: `gltf` (`.gltf` + `.bin`), `glb`, `dae`, `obj`, `blend` (made by Blender from the glTF, see `--blender`); `none` for the textures only. Default: `gltf` (`--format` is the same option) |
 | `--blender PATH` | the Blender program that makes the `.blend` files of `--formats blend` (default: `$BLENDER`, `blender` on the PATH, or the usual install folders) |
+| `--tmp DIR` | folder for temporary files (Blender's job lists; default: the system's temporary folder) |
 | `--debug` | stop at the first error with a traceback |
 | `-v`, `--verbose` | print more: what is being done, details, and a traceback for each model that fails |
 | `--dump files` | instead of ripping, write the ROM's files to `<out>/_dump/files/` (the `.arc` archives unpacked into `_archives/<name>/`, as MphRead does; mphdsrip reads that folder like the ROM) and stop |

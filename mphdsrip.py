@@ -408,12 +408,13 @@ def main(argv=None):
     cli.add_list(ap)
     cli.add_verbose(ap)
     cli.add_blender(ap)
+    cli.add_tmp(ap, "Blender's job lists")
     cli.add_dump(ap, DUMPS)
     ap.add_argument("--debug", action="store_true", help="stop at the first error with a traceback")
     args = ap.parse_args(argv)
     args.formats = cli.formats(args)
 
-    files = ndsfs.open_game(args.input)
+    files = ndsfs.open_game(args.input, args.tmp)
     if cli.dump_kinds(args, DUMPS):
         dest = cli.dump_folder(args.out, "files")
         paths = files.all_paths()
@@ -445,7 +446,7 @@ def main(argv=None):
         return
     os.makedirs(args.out, exist_ok=True)
     log = Log(verbose=args.verbose)
-    args.blends = BlendJobs(args.blender, log=log.info)
+    args.blends = BlendJobs(args.blender, args.tmp, log.info)
     anim_table = load_anim_names()
     rest_table = load_rest_poses()
     rows, missing, failed = [], [], []
