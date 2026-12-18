@@ -353,7 +353,10 @@ def build_scene(model, is_room=False, node_filter=None, anim_names=None, keep_di
                 cut |= bool(np.any(a == 0))
         smat["blend"] = "BLEND" if (smat["alpha"] < 1.0 or semi) else ("MASK" if cut else "OPAQUE")
         smat["double_sided"] = mat.culling == M.CULL_NONE
-        smat["unlit"] = mat.lighting == 0
+        # full-lit and unshaded, as every PS1/DS ripper writes its models: the colour a lit
+        # material's vertices get is its diffuse colour, what it shows in full light
+        smat["unlit"] = True
+        smat["lit_in_game"] = mat.lighting != 0
         smat["env_map"] = mat.texgen == M.TEXGEN_NORMAL and smat["tex"] is not None
     sc.materials_used = [i for i, m in enumerate(sc.materials) if m.get("used")]
 

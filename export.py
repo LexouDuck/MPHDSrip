@@ -75,7 +75,8 @@ def to_model(sc, base, extras=None, blender_safe=False, still=False):
             smat["name"], tex.get(0), color=tuple(smat["color"]) + (smat["alpha"],),
             alpha_mode=smat["blend"], double_sided=bool(smat["double_sided"]), unlit=bool(smat["unlit"]),
             variants={r: t for r, t in tex.items() if r > 0},
-            extras=dict(environment_mapped=True) if smat["env_map"] else None))
+            extras=dict({"environment_mapped": True} if smat["env_map"] else {},
+                        **({"lit_in_game": True} if smat.get("lit_in_game") else {}))))
     skin = None
     if sc.skinned and not still:
         skin = m.add_skeleton([j["name"] for j in sc.joints], [j["parent"] for j in sc.joints],

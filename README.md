@@ -161,8 +161,8 @@ viewers. Programs that don't know the extensions just show the material at rest.
 A model whose only animations are material ones gets clips without a skeleton.
 
 **Blender caveat:** Blender's glTF importer (4.4 and 5.0) has a bug that makes it fail on a
-colour animation of a lit textured material, or of an opaque unlit one, and then import
-nothing at all; 30 models have such animations. The files are valid (the Khronos validator
+colour animation of an opaque material (or of a lit textured one), and then import nothing
+at all; 30 models have such animations. The files are valid (the Khronos validator
 accepts them, other viewers play them). To open those models in Blender, rip with
 `--blender-safe`, which leaves these animations out; the manifest's `color_anims_skipped`
 column then counts what was left out per model.
@@ -175,9 +175,12 @@ is always the rest pose.
 Materials keep the game's colour, transparency (material alpha, and textures with alpha:
 `MASK` for cut-out, `BLEND` for translucent), culling (`doubleSided` where the game draws both
 sides; faces the game culls from the front are turned around) and texture wrapping (repeat,
-clamp, mirror). Unlit materials use `KHR_materials_unlit`. Vertex colours are kept; a
-material whose vertices all share one colour gets it as its own colour instead, so OBJ viewers
-(which ignore vertex colours) show it.
+clamp, mirror). Like every PS1/DS model the *rip scripts write, materials are full-lit and
+unshaded (`KHR_materials_unlit` in glTF, `illum 0` in OBJ) with unfiltered (nearest-neighbour)
+textures: the materials the game lights show their diffuse colour, the colour they have in full
+light (their glTF extras say `lit_in_game`). Vertex colours are kept; a material whose
+vertices all share one colour gets it as its own colour instead, so OBJ viewers (which ignore
+vertex colours) show it.
 
 OBJ has no mirrored texture wrapping: for those materials the `.mtl` points to a
 `..._mirrorS/T/ST.png` copy of the texture with its mirror image appended, and the OBJ's UVs
