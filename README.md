@@ -57,6 +57,7 @@ MphRead makes) works too.
 | `--no-anim` | no animations (and no skeletons: every model is written as a static mesh) |
 | `--formats LIST` | what to write for each model, comma-separated: `gltf` (`.gltf` + `.bin`), `glb`, `dae`, `obj`, `blend` (made by Blender from the glTF; Blender is found on the PATH or through `BLENDER`); `none` for the textures only. Default: `gltf` (`--format` is the same option) |
 | `--debug` | stop at the first error with a traceback |
+| `-v`, `--verbose` | print more: what is being done, details, and a traceback for each model that fails |
 | `--dump files` | instead of ripping, write the ROM's files to `<out>/_dump/files/` (the `.arc` archives unpacked into `_archives/<name>/`, as MphRead does; mphdsrip reads that folder like the ROM) and stop |
 | `--list` | list what would be ripped (folder, model file; the models whose file the game lacks are marked), write nothing and stop |
 

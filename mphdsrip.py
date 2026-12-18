@@ -14,7 +14,6 @@ import fnmatch
 import os
 import re
 import sys
-import traceback
 
 import export
 import mphmodel as M
@@ -407,6 +406,7 @@ def main(argv=None):
     ap.add_argument("--blender-safe", action="store_true",
                     help="leave out the material colour animations Blender's glTF importer (4.4, 5.0) fails on")
     cli.add_list(ap)
+    cli.add_verbose(ap)
     cli.add_dump(ap, DUMPS)
     ap.add_argument("--debug", action="store_true", help="stop at the first error with a traceback")
     args = ap.parse_args(argv)
@@ -435,7 +435,7 @@ def main(argv=None):
                                            or fnmatch.fnmatch(it.folder.rsplit("/", 1)[-1].lower(), p.lower())
                                            for p in pats)]
     if args.list:
-        log = Log()
+        log = Log(verbose=args.verbose)
         for it in items:
             log.listed(f"{KIND_FOLDERS[it.kind]}/{it.folder}", it.model,
                        "" if files.exists(it.model) else "(not in this game's files)")
@@ -443,7 +443,7 @@ def main(argv=None):
         files.close()
         return
     os.makedirs(args.out, exist_ok=True)
-    log = Log()
+    log = Log(verbose=args.verbose)
     args.blends = BlendJobs(log=log.info)
     anim_table = load_anim_names()
     rest_table = load_rest_poses()
@@ -463,7 +463,6 @@ def main(argv=None):
                 raise
             failed.append((it, e))
             log.fail(it.name, e)
-            traceback.print_exc(limit=3)
             continue
         if res is None:
             continue
